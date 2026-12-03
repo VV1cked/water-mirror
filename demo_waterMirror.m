@@ -1,0 +1,141 @@
+function demo_waterMirror(filename)
+% Interactive comparison for an oriented closed STL internal cavity.
+% demo_waterMirror                 built-in stepped tank
+% demo_waterMirror('tank.stl')     STL coordinates must be in metres
+if nargin<1, mesh=steppedTankMesh; else, mesh=loadSTL(filename); end
+refV=NaN; ref=[];
+f=figure('Name','Water mirror | surface mesh','NumberTitle','off', ...
+ 'Units','normalized','Position',[.03 .06 .94 .86],'Color',[.96 .96 .96]);
+ax=axes('Parent',f,'Position',[.06 .43 .43 .53]); hold(ax,'on'); grid(ax,'on'); axis(ax,'equal'); view(ax,3);
+xlabel(ax,'x, m'); ylabel(ax,'y, m'); zlabel(ax,'z, m'); title(ax,'Tank coordinates | free-surface contours');
+wall=patch('Parent',ax,'Vertices',mesh.P,'Faces',mesh.T,'FaceColor',[.65 .67 .7], ...
+ 'FaceAlpha',.12,'EdgeColor',[.6 .6 .6],'EdgeAlpha',.18);
+lineO=plot3(ax,NaN,NaN,NaN,'b-','LineWidth',2); lineD=plot3(ax,NaN,NaN,NaN,'--','Color',[.85 .3 .05],'LineWidth',1.5);
+cO=plot3(ax,NaN,NaN,NaN,'bo','MarkerFaceColor','b'); cD=plot3(ax,NaN,NaN,NaN,'+','Color',[.85 .3 .05],'MarkerSize',9);
+legend(ax,[lineO,lineD],{'ODE','Direct'},'Location','best');
+p=uipanel(f,'Title','Angles, volume and method','Position',[.025 .025 .48 .37]);
+la=label(p,[.02 .82 .27 .12],''); lb=label(p,[.02 .67 .27 .12],''); lv=label(p,[.02 .52 .27 .12],'');
+a=slider(p,[.30 .83 .67 .10],-45,45,25); b=slider(p,[.30 .68 .67 .10],-45,45,20);
+v=slider(p,[.30 .53 .67 .10],0,mesh.capacity,min(.819,mesh.capacity));
+label(p,[.02 .36 .27 .12],'Volume, m^3'); ve=uicontrol(p,'Style','edit','Units','normalized','Position',[.30 .38 .30 .12],'Callback',@editVolume);
+cap=label(p,[.62 .36 .36 .12],'');
+label(p,[.02 .21 .27 .12],'Solver'); mode=uicontrol(p,'Style','popupmenu','Units','normalized','Position',[.30 .23 .67 .12], ...
+ 'String',{'Both','ODE only','Direct only'},'Callback',@update);
+reset=uicontrol(p,'Style','pushbutton','Units','normalized','Position',[.02 .04 .28 .12],'String','Reset angles','Callback',@resetAngles);
+loadButton=uicontrol(p,'Style','pushbutton','Units','normalized','Position',[.32 .04 .28 .12],'String','Load STL','Callback',@importMesh);
+diag=uicontrol(p,'Style','checkbox','Units','normalized','Position',[.62 .04 .37 .12],'String','ODE drift history','Value',1,'Callback',@update);
+summary=uicontrol(f,'Style','text','Units','normalized','Position',[.53 .67 .45 .30], ...
+ 'HorizontalAlignment','left','FontName','FixedWidth','FontSize',10,'BackgroundColor',get(f,'Color'));
+plotAx=axes('Parent',f,'Position',[.59 .44 .35 .19]); grid(plotAx,'on');
+history=uicontrol(f,'Style','popupmenu','Units','normalized','Position',[.54 .36 .43 .045], ...
+ 'String',{'ODE accepted steps','Direct evaluations'},'Callback',@showHistory);
+tab=uitable(f,'Units','normalized','Position',[.53 .025 .45 .32],'RowName',[]);
+odeData=[]; directData=[]; busy=false;
+update([],[]);
+
+function h=label(parent,pos,str)
+ h=uicontrol(parent,'Style','text','Units','normalized','Position',pos,'String',str,'HorizontalAlignment','left');
+end
+function h=slider(parent,pos,lo,hi,val)
+ h=uicontrol(parent,'Style','slider','Units','normalized','Position',pos,'Min',lo,'Max',hi,'Value',val,'SliderStep',[.01 .1],'Callback',@update);
+end
+function resetAngles(~,~)
+ set(a,'Value',0); set(b,'Value',0); update([],[]);
+end
+function editVolume(~,~)
+ q=str2double(strrep(get(ve,'String'),',','.'));
+ if ~isreal(q)||~isfinite(q)||q<0||q>mesh.capacity+4*eps(mesh.capacity)
+  set(ve,'String',sprintf('%.17g',get(v,'Value'))); errordlg('Invalid target volume.'); return;
+ end
+ set(v,'Value',min(q,mesh.capacity)); update([],[]);
+end
+function importMesh(~,~)
+ [name,folder]=uigetfile('*.stl'); if isequal(name,0), return; end
+ try
+  new=loadSTL(fullfile(folder,name));
+ catch err, errordlg(err.message,'STL import'); return; end
+ fill=get(v,'Value')/mesh.capacity; mesh=new; refV=NaN; ref=[];
+ set(v,'Value',0); set(v,'Max',mesh.capacity,'Value',fill*mesh.capacity);
+ set(wall,'Vertices',mesh.P,'Faces',mesh.T); axis(ax,'auto'); axis(ax,'equal');
+ update([],[]);
+end
+function update(~,~)
+ if busy, return; end
+ busy=true; clean=onCleanup(@unlock); %#ok<NASGU>
+ target=get(v,'Value'); deg=[get(a,'Value');get(b,'Value')]; ang=deg*pi/180;
+ n=[-sin(ang(2));cos(ang(2))*sin(ang(1));cos(ang(2))*cos(ang(1))];
+ set(la,'String',sprintf('alpha: %+.2f deg',deg(1))); set(lb,'String',sprintf('beta: %+.2f deg',deg(2)));
+ set(lv,'String',sprintf('Fill: %.3f %%',100*target/mesh.capacity)); set(ve,'String',sprintf('%.17g',target));
+ set(cap,'String',sprintf('Max %.7g m^3',mesh.capacity));
+ clearPlot(lineO,cO); clearPlot(lineD,cD); odeData=[]; directData=[];
+ msg=sprintf('Mesh: %d triangles | Capacity %.9g m^3\nTarget %.9g m^3 | alpha %+.2f, beta %+.2f\n',size(mesh.T,1),mesh.capacity,target,deg(1),deg(2));
+ if target==0||target==mesh.capacity
+  set(summary,'String',[msg 'Empty/full tank: no free surface. No iterations.']); showHistory([],[]); return;
+ end
+ method=get(mode,'Value'); hO=NaN; hD=NaN;
+ if method~=3
+  try
+   if ~isequal(refV,target)
+    ref=meshLevel(mesh,[0;0;1],target); refV=target;
+   end
+   if ~ref.converged, error('Initial level is not regular or root did not converge.'); end
+   opts=odeset('RelTol',1e-9,'AbsTol',1e-10*mesh.scale,'MaxStep',.025);
+   sol=waterMirror(@(nn,hh)meshSection(mesh,nn,hh),ref.h,[0;0],ang,opts);
+   if ~sol.stats.completed, error('Incomplete integration.'); end
+   hO=sol.hFinal; [cc,A,V,S]=meshGeometry(mesh,n,hO,'both'); drawSurface(lineO,cO,S,cc);
+   N=sol.stats.acceptedSteps; drift=nan(N+1,1); drift(end)=V-target; dc=1; maxText='not sampled';
+   if get(diag,'Value')
+    timer=tic;
+    for i=1:N, drift(i)=meshVolume(mesh,sol.n(i,:).',sol.h(i))-target; end
+    dc=N+1; maxText=sprintf('%.3e (%.3gs)',max(abs(drift)),toc(timer));
+   end
+   odeData=[(0:N).',sol.t,[0;diff(sol.t)],sol.angles*180/pi,sol.h,[0;diff(sol.h)],drift];
+   msg=[msg sprintf(['ODE h %.10g | A %.7g | dV %+.3e\n' ...
+    '  steps %d | section calls %d | solve %.4gs\n' ...
+    '  h0 %.9g | setup %d calls / %.4gs (cached)\n' ...
+    '  diagnostic calls %d | max drift %s\n' ...
+    '  dt min/mean/max %.3g / %.3g / %.3g\n'],hO,A,V-target,N,sol.stats.rhsCalls,sol.stats.elapsedSeconds,ref.h,ref.calls,ref.seconds,dc,maxText,min(sol.stats.stepSizes),mean(sol.stats.stepSizes),max(sol.stats.stepSizes))];
+  catch err, msg=[msg sprintf('ODE FAILED: %s\n',err.message)]; end
+ end
+ if method~=2
+  try
+   d=meshLevel(mesh,n,target); directData=d.history;
+   if ~d.converged, error('Root not regular or did not converge.'); end
+   hD=d.h; [cc,~,~,S]=meshGeometry(mesh,n,hD,'section'); drawSurface(lineD,cD,S,cc);
+   msg=[msg sprintf('Direct h %.10g | A %.7g | dV %+.3e\n  steps %d | combined calls %d | solve %.4gs\n',hD,d.area,d.volume-target,d.steps,d.calls,d.seconds)];
+  catch err, msg=[msg sprintf('DIRECT FAILED: %s\n',err.message)]; end
+ end
+ if isfinite(hO)&&isfinite(hD), msg=[msg sprintf('ODE - direct: dh = %+.3e m\n',hO-hD)]; end
+ set(summary,'String',msg); if method==3, set(history,'Value',2); elseif method==2, set(history,'Value',1); end
+ showHistory([],[]);
+end
+function unlock, busy=false; end
+function showHistory(~,~)
+ cla(plotAx); grid(plotAx,'on');
+ if get(history,'Value')==1
+  set(tab,'ColumnName',{'k','t','dt','alpha, deg','beta, deg','h, m','dh, m','dV, m^3'},'Data',scientific(odeData,[3 7 8],8));
+  if size(odeData,1)>1, plot(plotAx,odeData(2:end,1),odeData(2:end,3),'b.-'); end
+  ylabel(plotAx,'dt'); xlabel(plotAx,'Accepted step');
+ else
+  set(tab,'ColumnName',{'eval','h, m','dV, m^3','A, m^2','bracket, m','V, m^3'},'Data',scientific(directData,[3 5],6));
+  if ~isempty(directData), semilogy(plotAx,directData(:,1),max(abs(directData(:,3)),realmin),'o-'); end
+  ylabel(plotAx,'|dV|, m^3'); xlabel(plotAx,'Geometry evaluation');
+ end
+ grid(plotAx,'on');
+end
+end
+function out=scientific(x,cols,ncols)
+if isempty(x), out=cell(0,ncols); return; end
+out=num2cell(x); for k=cols, for j=1:size(x,1), out{j,k}=sprintf('%+.3e',x(j,k)); end, end
+end
+function clearPlot(l,c)
+set(l,'XData',NaN,'YData',NaN,'ZData',NaN); set(c,'XData',NaN,'YData',NaN,'ZData',NaN);
+end
+function drawSurface(l,c,S,cc)
+if isempty(S), return; end
+X=[S(:,1),S(:,4),nan(size(S,1),1)].'; Y=[S(:,2),S(:,5),nan(size(S,1),1)].'; Z=[S(:,3),S(:,6),nan(size(S,1),1)].';
+set(l,'XData',X(:),'YData',Y(:),'ZData',Z(:)); set(c,'XData',cc(1),'YData',cc(2),'ZData',cc(3));
+end
+function mesh=loadSTL(filename)
+TR=stlread(filename); mesh=prepareTankMesh(TR.Points,TR.ConnectivityList);
+end
