@@ -7,6 +7,7 @@ demo_waterMirror                              % built-in stepped tank, 156 trian
 demo_waterMirror('examples/rounded_tank.stl')  % rounded elliptical tank, 1024 triangles
 demo_waterMirror('tank.stl')                   % custom STL (coordinates in metres)
 test_waterMirror_mesh                          % numerical checks without GUI
+test_readTankSTL                               % ASCII/binary STL reader checks
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -34,8 +35,8 @@ Generate it again with `python examples/generate_rounded_tank.py`.
 ## API
 
 ```matlab
-TR = stlread('examples/rounded_tank.stl');
-mesh = prepareTankMesh(TR.Points,TR.ConnectivityList);
+[P,T] = readTankSTL('examples/rounded_tank.stl');
+mesh = prepareTankMesh(P,T);
 n = [0;0;1];
 Vtarget = .4*mesh.capacity;
 ref = meshLevel(mesh,n,Vtarget);
@@ -52,8 +53,11 @@ all self-intersections/nonmanifold vertices or check nested-shell orientation.
 The STL must describe the **inner liquid cavity**, not solid tank walls, be closed,
 consistently outward oriented, non-self-intersecting, with any inner holes oriented
 inward relative to the enclosing shell. STL units are not standardized; scale the
-vertices yourself (e.g. divide mm by 1000). The GUI uses MATLAB's built-in `stlread`
-(R2018b or newer); arrays P,T may also be used without STL.
+vertices yourself (e.g. divide mm by 1000). The GUI uses the bundled `readTankSTL` reader (ASCII and little-endian binary STL),
+without MATLAB's built-in `stlread` or additional toolboxes. The reader retains
+face winding and ignores stored normal vectors; `prepareTankMesh` welds exact
+duplicate vertices and validates topology. Arrays P,T may also be used without STL.
+Older MATLAB releases have not yet been runtime-tested.
 
 `meshGeometry` accepts a unit normal and global plane offset; wet side <= h.
 Section moments use a sum over directed intersection segments. The clipped wall

@@ -137,5 +137,5 @@ X=[S(:,1),S(:,4),nan(size(S,1),1)].'; Y=[S(:,2),S(:,5),nan(size(S,1),1)].'; Z=[S
 set(l,'XData',X(:),'YData',Y(:),'ZData',Z(:)); set(c,'XData',cc(1),'YData',cc(2),'ZData',cc(3));
 end
 function mesh=loadSTL(filename)
-TR=stlread(filename); mesh=prepareTankMesh(TR.Points,TR.ConnectivityList);
+[P,T]=readTankSTL(filename); mesh=prepareTankMesh(P,T);
 end
