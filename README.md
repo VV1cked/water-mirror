@@ -2,10 +2,14 @@
 
 ## Run (MATLAB)
 
+The main application entry point is `run_water_mirror.m`. The old
+`demo_waterMirror` name remains a compatibility wrapper; the analytic
+`demo_waterMirror_boxes` example is unchanged.
+
 ```matlab
-demo_waterMirror                              % built-in stepped tank, 156 triangles
-demo_waterMirror('examples/rounded_tank.stl')  % rounded elliptical tank, 1024 triangles
-demo_waterMirror('tank.stl')                   % custom STL (coordinates in metres)
+run_water_mirror                              % built-in stepped tank, 156 triangles
+run_water_mirror('examples/rounded_tank.stl')  % rounded elliptical tank, 1024 triangles
+run_water_mirror('tank.stl')                   % custom STL (coordinates in metres)
 test_waterMirror_mesh                          % numerical checks without GUI
 test_readTankSTL                               % ASCII/binary STL reader checks
 test_mirrorSegment                             % segment and cavity containment checks
@@ -304,7 +308,7 @@ saved plane levels, keeping their sensor data; old calibration-only exports
 are not project files. You can also launch directly:
 
 ```matlab
-demo_waterMirror('tank_project.mat')
+run_water_mirror('tank_project.mat')
 [p,mesh,sensors] = loadTankProject('tank_project.mat');
 saveTankProject('copy.mat',p);
 ```

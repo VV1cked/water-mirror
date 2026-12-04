@@ -3,7 +3,7 @@ function test_waterMirrorWorkspace
 old=get(0,'DefaultFigureVisible');
 cleanup=onCleanup(@()set(0,'DefaultFigureVisible',old)); %#ok<NASGU>
 set(0,'DefaultFigureVisible','off');
-f=demo_waterMirror;
+f=run_water_mirror;
 closeFigure=onCleanup(@()delete(f)); %#ok<NASGU>
 tabs=findall(f,'Tag','WaterMirrorWorkspace');
 model=findall(f,'Tag','ModelPage');
