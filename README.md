@@ -8,7 +8,8 @@ demo_waterMirror('examples/rounded_tank.stl')  % rounded elliptical tank, 1024 t
 demo_waterMirror('tank.stl')                   % custom STL (coordinates in metres)
 test_waterMirror_mesh                          % numerical checks without GUI
 test_readTankSTL                               % ASCII/binary STL reader checks
-test_mirrorSegment                             % free-surface/segment geometry checks
+test_mirrorSegment                             % segment and cavity containment checks
+test_meshContainsSegment                       % containment checks only
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -99,12 +100,22 @@ p1 = [.5; .4; .9];
 n = [0;0;1];
 sol = meshLevel(mesh,n,.4*mesh.capacity);
 assert(sol.converged && isfinite(sol.h));
-r = mirrorSegment(n,sol.h,p0,p1);
-% For the ODE result use mirrorSegment(ode.nFinal,ode.hFinal,p0,p1).
+r = mirrorSegment(mesh,n,sol.h,p0,p1);
+% For ODE: mirrorSegment(mesh,ode.nFinal,ode.hFinal,p0,p1).
+% To check the geometry independently of liquid fill:
+[inside,tOutside] = meshContainsSegment(mesh,p0,p1);
 ```
 
-The function intersects a **finite** 3-D segment with the existing plane, not
-with the tank walls. It needs no STL mesh or additional solver calls.
+The public `mirrorSegment` now requires the prepared mesh as its first argument.
+It rejects segments not wholly contained in the original closed cavity with
+`mirrorSegment:OutsideCavity`, before computing their free-surface intersection.
+Boundary contact is allowed. The old plane-only implementation is private.
+`meshContainsSegment` clips the segment against every triangle's boundary prism,
+then checks the solid-angle winding number in each uncovered parameter interval.
+It checks the entire segment, not just endpoints; it supports nonconvex cavities,
+internal voids and coplanar wall segments. The separate function returns a
+boolean and a witness parameter tOutside on failure (NaN on success).
+No additional hydrostatic solver calls are required.
 The result contains `status` (crossing, touching, coplanar, below, above),
 `t` in [0,1], `point` (3x1), `distanceFromStart`, `signedDistances`
 (positive above the surface), `depths` (positive below), `endpointSide`
@@ -115,15 +126,22 @@ For a nonzero coplanar segment, the full segment lies on the boundary of
 the closed wet half-space; its wetLength is its length, not a positive
 physical immersion depth. A zero-length segment on the plane is a touching
 point (t=0); wetFraction is NaN for any zero-length segment. No wet points
-gives wetInterval=[NaN NaN]. An optional fifth argument sets the absolute
+gives wetInterval=[NaN NaN]. An optional sixth argument sets the absolute
 distance tolerance in metres; the default is 16 ulps at the coordinate/offset
 scale. Classification snaps distances within tolerance to zero, while the
 returned signed distances are raw. Points close to the plane may therefore
 be classified as touching within tolerance.
 A finite plane is required: empty/full tank states from meshLevel have
 h=NaN and should be handled separately by the caller. For an actual immersed
-sensor the segment should lie inside the liquid cavity; this API does not
-test containment. No graphical controls were added for this standalone API.
+sensor the segment must lie inside the original cavity (wet or dry).
+The explicit tolerance is shared by the plane and containment checks; when
+omitted the containment boundary tolerance is 64 ulps of the cavity coordinate
+scale. The tolerance band is defined by the expanded face-plane and three
+edge half-spaces, not exact Euclidean distance to the triangle. Narrow gaps
+within numerical tolerance can be accepted; ill-conditioned winding numbers
+or unresolvable parameter gaps raise diagnostic errors. The test assumes a
+valid oriented watertight manifold surface, as elsewhere in the model.
+No graphical controls were added for this standalone API.
 
 ## Verification
 
