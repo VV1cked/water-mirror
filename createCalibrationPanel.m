@@ -4,15 +4,16 @@ function [markChanged,projectIO] = createCalibrationPanel(page,getSnapshot,showM
 if nargin<3, showModel=[]; end
 if nargin<4, onChanged=@()[]; end
 if nargin<5, getAxes=@()[1;2]; end
-result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[]; unitMode=1; u=tankDisplayUnits(unitMode); plotGrid=[]; preferredComponent=0; selectedPair=1;
+result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[]; unitMode=1; u=tankDisplayUnits(unitMode); plotGrid=[]; preferredComponent=0; selectedPair=1; branch=-1;
+defaultRanges=[-1 1 .25;-1 1 .25;-1 1 .25];
 settings=uipanel('Parent',page,'Title','Calibration settings','Units','normalized','Position',[.015 .02 .27 .96]);
 uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .91 .92 .07], ...
- 'String','Angles (deg) and mirror sampling','HorizontalAlignment','left');
+ 'String','Inertia direction cosines (unit sphere)','HorizontalAlignment','left');
 ranges=uitable(settings,'Units','normalized','Position',[.04 .70 .92 .20], ...
- 'Data',[-30 30 15;-30 30 15],'RowName',{'roll, deg','pitch, deg'}, ...
+ 'Data',defaultRanges,'RowName',{'Ix','Iy','Iz'}, ...
  'ColumnName',{'Start','End','Step'},'ColumnEditable',true(1,3),'CellEditCallback',@settingsChanged);
 uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .63 .92 .055], ...
- 'String','h samples / pair','HorizontalAlignment','left');
+ 'String','h samples / direction','HorizontalAlignment','left');
 levels=uicontrol(settings,'Style','edit','Units','normalized','Position',[.04 .57 .92 .055],'String','51','Callback',@settingsChanged);
 runButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.04 .49 .59 .065], ...
  'String','Run calibration','Callback',@run);
@@ -23,7 +24,7 @@ matButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position
 csvButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.51 .40 .45 .065], ...
  'String','Save CSV','Enable','off','Callback',@saveCsv);
 info=uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .04 .92 .33], ...
- 'String','Set angles and run. All sensors must be valid.','HorizontalAlignment','left');
+ 'String','Set inertia ranges and run. All sensors must be valid.','HorizontalAlignment','left');
 plotSettings=uipanel('Parent',page,'Title','Plot settings','Units','normalized', ...
  'Position',[.31 .81 .67 .18],'Tag','CalibrationPlotSettings');
 uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.46 .78 .21 .17], ...
@@ -33,21 +34,21 @@ uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.02 .78 .
 uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.69 .78 .29 .17], ...
  'String','Series','HorizontalAlignment','left');
 axesMode=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.46 .54 .21 .23], ...
- 'String',{'V','Roll','Pitch','V - Roll','V - Pitch','Roll - Pitch'},'Callback',@axesChanged,'Tag','CalibrationPlotAxes');
+ 'String',{'V','Ix','Iy','Iz','V - Ix','V - Iy','V - Iz','Ix - Iy','Ix - Iz','Iy - Iz'},'Callback',@axesChanged,'Tag','CalibrationPlotAxes');
 metric=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.02 .54 .42 .23], ...
- 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory','Blind zones (intervals)','Blind fraction by angles','Mass center displacement','Mass center distance','Mirror area, m^2'},'Callback',@metricChanged,'Tag','CalibrationMetric');
+ 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory','Blind zones (intervals)','Blind fraction by direction','Mass center displacement','Mass center distance','Mirror area, m^2'},'Callback',@metricChanged,'Tag','CalibrationMetric');
 angleMetric=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.69 .54 .29 .23], ...
  'String',{'All'},'Callback',@componentChanged,'Tag','CalibrationComponent');
-uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.02 .31 .21 .18], ...
- 'String','Fixed roll, deg','HorizontalAlignment','left');
-uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.25 .31 .23 .18], ...
- 'String','Fixed pitch, deg','HorizontalAlignment','left');
+fixedLabel=uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.02 .31 .29 .18], ...
+ 'String','Direction','HorizontalAlignment','left');
+branchLabel=uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.34 .31 .14 .18], ...
+ 'String','Branch','HorizontalAlignment','left');
 uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.51 .31 .21 .18], ...
  'String','Fixed fill, %','HorizontalAlignment','left');
-fixedAlpha=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.02 .06 .21 .23], ...
- 'String',{'--'},'Enable','off','Callback',@fixedAngleChanged,'Tag','CalibrationFixedAlpha');
-fixedBeta=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.25 .06 .23 .23], ...
- 'String',{'--'},'Enable','off','Callback',@fixedAngleChanged,'Tag','CalibrationFixedBeta');
+fixedAlpha=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.02 .06 .30 .23], ...
+ 'String',{'--'},'Enable','off','Callback',@fixedAngleChanged,'Tag','CalibrationFixedDirection');
+fixedBeta=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.34 .06 .14 .23], ...
+ 'String',{'--'},'Enable','off','Callback',@fixedAngleChanged,'Tag','CalibrationDirectionBranch');
 angleFill=uicontrol(plotSettings,'Style','edit','Units','normalized','Position',[.51 .06 .20 .23], ...
  'String','50','TooltipString','Target fill, %','Callback',@angularInputChanged,'Tag','CalibrationFixedFill');
 angleRun=uicontrol(plotSettings,'Style','pushbutton','Units','normalized','Position',[.73 .06 .25 .23], ...
@@ -61,9 +62,21 @@ showButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[
 selectionInfo=uicontrol(page,'Style','text','Units','normalized','Position',[.58 .305 .40 .055], ...
  'HorizontalAlignment','left','String','Select a sample on the plot or in the table.');
 markChanged=@invalidate;
-projectIO=struct('capture',@captureState,'restore',@restoreState,'isRunning',@isRunning,'setUnits',@setUnits);
+projectIO=struct('capture',@captureState,'restore',@restoreState,'isRunning',@isRunning,'setUnits',@setUnits,'setAxes',@setAxes);
 updatePlotControls();
 
+function setAxes(axes)
+ if isempty(result), return; end
+ result=tankReframeCalibration(result,axes);
+ coverage=[];
+ if ~isempty(plotGrid)
+    for k=1:size(plotGrid.inertia,1)
+        a=tankInertiaAngles(plotGrid.inertia(k,:),axes);
+        plotGrid.alpha(k)=a(1); plotGrid.beta(k)=a(2);
+    end
+ end
+ showStatus(); refresh([],[]);
+end
 function setUnits(k)
  unitMode=k; u=tankDisplayUnits(k);
  names=get(metric,'String');
@@ -75,7 +88,7 @@ end
 
 function angularInputChanged(~,~)
  if running, return; end
- if any(get(axesMode,'Value')==[2 3 6]), updatePlot(); end
+ if any(get(axesMode,'Value')==[2 3 4 8 9 10]), updatePlot(); end
 end
 function axesChanged(~,~)
  if running, return; end
@@ -84,50 +97,61 @@ function axesChanged(~,~)
 end
 function fixedAngleChanged(src,~)
  if running||isempty(result)||result.completedPairs==0, return; end
+ mode=get(axesMode,'Value'); D=result.directions(1:result.completedPairs,:);
  values=get(src,'UserData'); j=get(src,'Value');
  if isempty(values)||j>numel(values), return; end
- a=[result.curves.alphaDeg]; b=[result.curves.betaDeg];
- old=result.curves(selectedPair);
- if src==fixedAlpha
-    candidates=find(a==values(j));
-    preferred=candidates(b(candidates)==old.betaDeg);
+ if mode==1
+    selectedPair=values(j);
+ elseif src==fixedBeta
+    branch=values(j);
+    spec=tankInertiaPlotSpec(mode);
+    if spec(3)>0
+        old=D(selectedPair,spec(3));
+        idx=find(branch*D(:,spec(4))>=-1e-12);
+        if ~isempty(idx), [~,k]=min(abs(D(idx,spec(3))-old)); selectedPair=idx(k); end
+    end
  else
-    candidates=find(b==values(j));
-    preferred=candidates(a(candidates)==old.alphaDeg);
+    spec=tankInertiaPlotSpec(mode);
+    idx=find(abs(D(:,spec(3))-values(j))<=1e-12&branch*D(:,spec(4))>=-1e-12);
+    if ~isempty(idx), selectedPair=idx(1); end
  end
- if isempty(candidates), return; end
- if isempty(preferred), selectedPair=candidates(1);
- else, selectedPair=preferred(1); end
  updatePlot();
 end
 function syncFixedAngles(mode,m,hasData)
- % Persist a completed curve index; expose each fixed angle separately.
- if ~hasData
-    set([fixedAlpha,fixedBeta],'Value',1,'String',{'--'},'UserData',[],'Enable','off');
-    return;
+ set(fixedLabel,'String','Direction'); set(branchLabel,'String','Branch');
+ if ~hasData||m==11
+    disableFixed(fixedAlpha); disableFixed(fixedBeta); return;
  end
- a=[result.curves.alphaDeg]; b=[result.curves.betaDeg];
- c=result.curves(selectedPair);
- useA=any(mode==[1 3 5])&&m~=11;
- useB=any(mode==[1 2 4])&&m~=11;
- av=unique(a); bv=unique(b);
- if useA&&useB
-    % For partial calibration, beta choices must exist at chosen alpha.
-    bv=unique(b(a==c.alphaDeg));
+ D=result.directions(1:result.completedPairs,:);
+ if mode==1
+    names=cell(size(D,1),1);
+    for k=1:size(D,1), names{k}=sprintf('[%+.4f %+.4f %+.4f]',D(k,:)); end
+    set(fixedAlpha,'Value',1,'String',names,'UserData',1:size(D,1));
+    set(fixedAlpha,'Value',selectedPair,'Enable',onOff(~running));
+    disableFixed(fixedBeta); return;
  end
- syncAngle(fixedAlpha,av,c.alphaDeg,useA);
- syncAngle(fixedBeta,bv,c.betaDeg,useB);
+ spec=tankInertiaPlotSpec(mode); labels={'Ix','Iy','Iz'};
+ set(branchLabel,'String',[labels{spec(4)} ' sign']);
+ branches=[-1 1]; keep=arrayfun(@(b)any(b*D(:,spec(4))>=-1e-12),branches);
+ branches=branches(keep);
+ if ~any(branches==branch), branch=branches(1); end
+ names=arrayfun(@(b)sprintf('%+d',b),branches,'UniformOutput',false);
+ set(fixedBeta,'Value',1,'String',names,'UserData',branches);
+ set(fixedBeta,'Value',find(branches==branch,1),'Enable',onOff(~running));
+ if spec(3)==0, disableFixed(fixedAlpha); return; end
+ set(fixedLabel,'String',['Fixed ' labels{spec(3)}]);
+ idx=find(branch*D(:,spec(4))>=-1e-12);
+ vals=unique(round(D(idx,spec(3))*1e12)/1e12);
+ [~,j]=min(abs(vals-D(selectedPair,spec(3))));
+ if abs(vals(j)-D(selectedPair,spec(3)))>1e-12
+    candidates=idx(abs(D(idx,spec(3))-vals(j))<=1e-12); selectedPair=candidates(1);
+ end
+ names=arrayfun(@(x)sprintf('%+.8g',x),vals,'UniformOutput',false);
+ set(fixedAlpha,'Value',1,'String',names,'UserData',vals);
+ set(fixedAlpha,'Value',j,'Enable',onOff(~running));
 end
-function syncAngle(control,values,current,used)
- if ~used
-    set(control,'Value',1,'String',{'--'},'UserData',[],'Enable','off');
-    return;
- end
- names=arrayfun(@(v)sprintf('%+.15g',v),values(:).','UniformOutput',false);
- j=find(values==current,1);
- if isempty(j), error('Selected calibration angle is not available.'); end
- set(control,'Value',1,'String',names,'UserData',values);
- set(control,'Value',j,'Enable',onOff(~running));
+function disableFixed(h)
+ set(h,'Value',1,'String',{'--'},'UserData',[],'Enable','off');
 end
 function metricChanged(~,~)
  if running, return; end
@@ -144,19 +168,22 @@ function updatePlot()
     refresh([],[]); return;
  end
  fill=0.5;
- if any(mode==[2 3 6])
+ if any(mode==[2 3 4 8 9 10])
     fill=str2double(get(angleFill,'String'))/100;
     if ~isreal(fill)||~isfinite(fill)||fill<0||fill>1
         plotGrid=[]; refresh([],[]); return;
     end
  end
+ syncFixedAngles(mode,get(metric,'Value'),true);
  pairIndex=selectedPair;
  same=~isempty(plotGrid)&&plotGrid.mode==mode;
- if same&&any(mode==[2 3 6]), same=plotGrid.fill==fill; end
- if same&&any(mode==[2 4])
-    same=result.curves(plotGrid.pair).betaDeg==result.curves(pairIndex).betaDeg;
- elseif same&&any(mode==[3 5])
-    same=result.curves(plotGrid.pair).alphaDeg==result.curves(pairIndex).alphaDeg;
+ if same&&any(mode==[2 3 4 8 9 10]), same=plotGrid.fill==fill; end
+ if same
+    spec=tankInertiaPlotSpec(mode);
+    same=plotGrid.branch==branch;
+    if same&&spec(3)>0
+        same=abs(result.directions(plotGrid.pair,spec(3))-result.directions(pairIndex,spec(3)))<=1e-12;
+    end
  end
  if same, refresh([],[]);
  else, evaluateAngles([],[]); end
@@ -168,7 +195,7 @@ function updatePlotControls()
  m=get(metric,'Value'); mode=get(axesMode,'Value');
  scalar=~any(m==[9 10 11]); hasData=~isempty(result)&&result.completedPairs>0;
  set(axesMode,'Enable',onOff(scalar&&~running));
- set(angleFill,'Enable',onOff(scalar&&any(mode==[2 3 6])&&~running));
+ set(angleFill,'Enable',onOff(scalar&&any(mode==[2 3 4 8 9 10])&&~running));
  set(angleRun,'Enable',onOff(scalar&&mode>1&&hasData&&~running));
  syncFixedAngles(mode,m,hasData);
  names={};
@@ -194,7 +221,7 @@ function evaluateAngles(~,~)
  mode=get(axesMode,'Value');
  if running||isempty(result)||result.completedPairs==0||mode==1, return; end
  fill=0.5;
- if any(mode==[2 3 6])
+ if any(mode==[2 3 4 8 9 10])
     fill=str2double(get(angleFill,'String'))/100;
     if ~isreal(fill)||~isfinite(fill)||fill<0||fill>1
         plotGrid=[]; refresh([],[]); return;
@@ -208,7 +235,7 @@ function evaluateAngles(~,~)
  cleanup=onCleanup(@finishAngles); %#ok<NASGU>
  timer=tic; last=-Inf;
  try
-    plotGrid=tankCalibrationPlotGrid(result,mode,selectedPair,fill,@tick);
+    plotGrid=tankInertiaPlotGrid(result,mode,selectedPair,fill,branch,@tick);
  catch err
     if ishandle(page)
         refresh([],[]); errordlg(err.message,'Plot');
@@ -244,16 +271,20 @@ function state=captureState()
  code=get(metric,'Value'); if code==14, code=15; end
  state=struct('ranges',get(ranges,'Data'),'levelsText',get(levels,'String'), ...
     'metric',code,'pair',selectedPair,'result',result,'stale',stale, ...
-    'plotAxes',get(axesMode,'Value'),'fixedFillText',get(angleFill,'String'),'plotComponent',preferredComponent);
+    'plotAxes',get(axesMode,'Value'),'plotBranch',branch,'fixedFillText',get(angleFill,'String'),'plotComponent',preferredComponent);
 end
 function restoreState(state)
  % Caller validates the complete project before changing live state.
  if running, error('Stop calibration before opening a project.'); end
- result=state.result; coverage=[]; plotGrid=[]; stale=state.stale; stopped=false; clearSelection();
- set(ranges,'Data',state.ranges); set(levels,'String',state.levelsText);
+ result=tankDirectionSnapshot(state.result);
+ if ~isempty(result), result=tankReframeCalibration(result,getAxes()); end
+ coverage=[]; plotGrid=[]; stale=state.stale; stopped=false; clearSelection();
+ if size(state.ranges,1)==3, set(ranges,'Data',state.ranges); else, set(ranges,'Data',defaultRanges); end
+ set(levels,'String',state.levelsText); branch=-1;
+ if isfield(state,'plotBranch'), branch=state.plotBranch; end
  code=state.metric; set(axesMode,'Value',1);
- if code==14, code=8; set(axesMode,'Value',6); elseif code==15, code=14; end
- if isfield(state,'plotAxes'), set(axesMode,'Value',state.plotAxes); end
+ if code==14, code=8; set(axesMode,'Value',8); elseif code==15, code=14; end
+ if size(state.ranges,1)==3&&isfield(state,'plotAxes'), set(axesMode,'Value',state.plotAxes); end
  if any(code==[9 10 11]), set(axesMode,'Value',1); end
  if isfield(state,'fixedFillText'), set(angleFill,'String',state.fixedFillText); else, set(angleFill,'String','50'); end
  % The component list is regenerated when a grid exists. Keep its saved
@@ -265,11 +296,11 @@ function restoreState(state)
  clearPlot(); grid(plotAx,'on');
  set([fixedAlpha,fixedBeta,matButton,csvButton,angleRun],'Enable','off');
  if isempty(result)
-    set(info,'String','Set angles and run. All sensors must be valid.');
+    set(info,'String','Set inertia ranges and run. All sensors must be valid.');
  elseif result.completedPairs==0
     showStatus();
  else
-    selectedPair=state.pair;
+    selectedPair=min(state.pair,result.completedPairs);
     set([matButton,csvButton],'Enable','on');
     showStatus(); updatePlot();
  end
@@ -284,7 +315,7 @@ function selectRow(~,event)
  if get(axesMode,'Value')>1
     if isempty(plotGrid)||j>numel(plotGrid.valid)||~plotGrid.valid(j), clearSelection(); return; end
     selectedRow=j;
-    set(selectionInfo,'String',sprintf('V=%.6g %s | roll=%g pitch=%g',plotGrid.volume(j)*u.volume,u.volumeName,plotGrid.alpha(j),plotGrid.beta(j)));
+    set(selectionInfo,'String',sprintf('V=%.6g %s | I=[%+.4g %+.4g %+.4g]',plotGrid.volume(j)*u.volume,u.volumeName,plotGrid.inertia(j,:)));
     if ~stale&&~isempty(showModel), set(showButton,'Enable','on'); end
     return;
  end
@@ -333,8 +364,7 @@ function openSample(~,~)
  if running||stale||isempty(selectedRow)||isempty(showModel), return; end
  [mesh,xyz,ids]=getSnapshot();
  if ~isequal(mesh.P,result.vertices)||~isequal(mesh.T,result.faces)|| ...
-    ~isequal(xyz,result.sensorXYZ)||~isequal(ids,result.sensorIDs)|| ...
-    ~isequal(getAxes(),result.attitudeAxes)
+    ~isequal(xyz,result.sensorXYZ)||~isequal(ids,result.sensorIDs)
   invalidate(); return;
  end
  if get(axesMode,'Value')>1
@@ -356,17 +386,20 @@ function invalidate()
     if ~running, showStatus(); end
  end
 end
+function up=getUpDirection()
+ B=tankAttitudeFrame(getAxes()); up=B(:,3).';
+end
 function run(~,~)
  if running, return; end
  try
-    r=get(ranges,'Data'); a=angleRange(r(1,:)); b=angleRange(r(2,:));
+    D=tankInertiaGrid(get(ranges,'Data'));
     count=str2double(get(levels,'String'));
     [mesh,xyz,ids]=getSnapshot();
     % Validate before replacing a previous result.
     validateattributes(count,{'numeric'},{'real','finite','scalar','integer','>=',2,'<=',2001});
     if isempty(ids), error('Add at least one valid sensor in Model.'); end
-    if numel(a)*numel(b)*(count+2*numel(ids))>200000 || ...
-       numel(a)*numel(b)*(count+2*numel(ids))*numel(ids)>2000000
+    if size(D,1)*(count+2*numel(ids))>200000 || ...
+       size(D,1)*(count+2*numel(ids))*numel(ids)>2000000
         error('Too many samples. Reduce ranges or sample count.');
     end
     s=prepareTankSensors(mesh,xyz); bad=find(~[s.valid],1);
@@ -382,14 +415,15 @@ function run(~,~)
  cleanup=onCleanup(@finish); %#ok<NASGU>
  timer=tic; lastUpdate=-Inf;
  try
-    result=calibrateTank(mesh,xyz,ids,a,b,count,@tick,getAxes());
+    result=calibrateTankDirections(mesh,xyz,ids,D,count,@tick,getAxes());
  catch err
     if ishandle(info), set(info,'String',['Calibration failed: ' err.message]); end
     fprintf(2,'Calibration failed: %s\n',err.message);
     return;
  end
  if ~ishandle(page), return; end
- selectedPair=1;
+ [~,selectedPair]=min(sum(bsxfun(@minus,result.directions(1:result.completedPairs,:),-getUpDirection()).^2,2));
+ if isempty(selectedPair), selectedPair=1; end
  showStatus(); refresh([],[]);
  % Finish the calibration before starting a derived grid calculation.
  % A Stop request must not silently launch another calculation.
@@ -400,7 +434,7 @@ function run(~,~)
     if ~keep, return; end
     elapsed=toc(timer);
     if elapsed-lastUpdate>=.15 || done==0
-        set(info,'String',sprintf('Progress %.1f%% | %d/%d angle pairs | %.1f s', ...
+        set(info,'String',sprintf('Progress %.1f%% | %d/%d directions | %.1f s', ...
             100*done/total,floor(done),total,elapsed));
         lastUpdate=elapsed;
         drawnow;
@@ -424,10 +458,10 @@ end
 function showStatus()
  if isempty(result), return; end
  if result.cancelled, status='Stopped'; else, status='Complete'; end
- msg=sprintf('%s: %d/%d angle pairs, %d levels, %.2f s.',status, ...
+ msg=sprintf('%s: %d/%d directions, %d levels, %.2f s.',status, ...
     result.completedPairs,result.totalPairs,result.sampleCount,result.seconds);
  msg=[msg sprintf('\nSnapshot: roll %s, pitch %s.',axisLabel(result.attitudeAxes(1)),axisLabel(result.attitudeAxes(2)))];
- if stale, msg=[msg sprintf('\nTank/sensors/attitude axes changed: showing previous snapshot.')]; end
+ if stale, msg=[msg sprintf('\nTank/sensors changed: showing previous snapshot.')]; end
  set(info,'String',msg);
 end
 function label=axisLabel(code)
@@ -479,9 +513,9 @@ function refresh(~,~)
  grid(plotAx,'on');
  if m==1, ylim(plotAx,[0 100]); end
  if m==12||m==13
-    title(plotAx,sprintf('roll=%+.4g pitch=%+.4g | max sampled shift %.5g %s',c.alphaDeg,c.betaDeg,motion.maxDistance*u.length,u.lengthName));
+    title(plotAx,sprintf('I=[%+.4g %+.4g %+.4g] | max sampled shift %.5g %s',c.inertia,motion.maxDistance*u.length,u.lengthName));
  else
-    title(plotAx,sprintf('roll=%+.4g, pitch=%+.4g deg',c.alphaDeg,c.betaDeg));
+    title(plotAx,sprintf('I=[%+.4g %+.4g %+.4g] | roll=%+.4g pitch=%+.4g deg',c.inertia,c.alphaDeg,c.betaDeg));
  end
  hold(plotAx,'off');
  % Display both one-sided limits and label absent sides.
@@ -493,13 +527,14 @@ function refresh(~,~)
  else
     [columns,data]=calibrationTableData(c,result.capacity,ids,unitMode);
  end
- set(tableView,'ColumnName',columns,'Data',data);
+ refs=repmat([c.inertia.' c.alphaDeg c.betaDeg],size(data,1),1);
+ set(tableView,'ColumnName',[{'Ix','Iy','Iz','Roll ref, deg','Pitch ref, deg'},columns],'Data',[num2cell(refs),data]);
 end
 function showGrid(m)
  mode=get(axesMode,'Value'); q=plotGrid;
  if isempty(q)||q.mode~=mode
     fill=str2double(get(angleFill,'String'))/100;
-    if any(mode==[2 3 6])&&(~isreal(fill)||~isfinite(fill)||fill<0||fill>1)
+    if any(mode==[2 3 4 8 9 10])&&(~isreal(fill)||~isfinite(fill)||fill<0||fill>1)
         title(plotAx,'Enter fixed fill between 0 and 100 percent');
         msg='Invalid fixed fill; enter a value from 0 to 100.';
     else
@@ -510,36 +545,57 @@ function showGrid(m)
     set(selectionInfo,'String',msg); return;
  end
  [z,names,label]=tankCalibrationPlotValues(q,m,result.sensorIDs,unitMode);
- X=q.x; Y=q.y;
- switch mode
-    case 2, xl='Roll, deg'; yl=''; fixed=sprintf('fill %.5g%% | pitch %g deg',100*q.fill,result.curves(q.pair).betaDeg);
-    case 3, xl='Pitch, deg'; yl=''; fixed=sprintf('fill %.5g%% | roll %g deg',100*q.fill,result.curves(q.pair).alphaDeg);
-    case 4, X=100*X; xl='Tank fill, %'; yl='Roll, deg'; fixed=sprintf('pitch %g deg',result.curves(q.pair).betaDeg);
-    case 5, X=100*X; xl='Tank fill, %'; yl='Pitch, deg'; fixed=sprintf('roll %g deg',result.curves(q.pair).alphaDeg);
-    case 6, xl='Roll, deg'; yl='Pitch, deg'; fixed=sprintf('fill %.5g%%',100*q.fill);
+ X=q.x; Y=q.y; spec=tankInertiaPlotSpec(mode); labels={'Ix','Iy','Iz'};
+ if spec(1)==0, X=100*X; xl='Tank fill, %'; else, xl=labels{spec(1)}; end
+ yl=''; if spec(2)>0, yl=labels{spec(2)}; end
+ fixed=sprintf('%s sign %+d',labels{spec(4)},q.branch);
+ if spec(3)>0, fixed=[fixed sprintf(' | %s=%+.6g',labels{spec(3)},result.directions(q.pair,spec(3)))]; end
+ if mode<=4||mode>=8, fixed=[fixed sprintf(' | fill %.5g%%',100*q.fill)]; end
+ if mode>=8
+    drawDirectionSurface(X,Y,z,names,label,q.triangles);
+ else
+    drawSeries(X,Y,z,names,label,mode>=5,[]);
  end
- drawSeries(X,Y,z,names,label,mode>=4,[]);
- if mode>=4, ylabel(plotAx,yl); end
+ if mode>=5, ylabel(plotAx,yl); end
  if m==1
-    if mode>=4, zlim(plotAx,[0 100]); else, ylim(plotAx,[0 100]); end
+    if mode>=5, zlim(plotAx,[0 100]); else, ylim(plotAx,[0 100]); end
  end
  xlabel(plotAx,xl); grid(plotAx,'on');
  title(plotAx,sprintf('%s | %s',label,fixed),'Interpreter','none');
  % Keep every series in the table regardless of the visibility filter.
  names=reshape(names,1,[]);
  valueColumns=cellfun(@(s)[s ' | ' label],names,'UniformOutput',false);
- columns=[{'Roll, deg','Pitch, deg',['V, ' u.volumeName],'Fill, %'},valueColumns,{'Status'}];
- data=num2cell([q.alpha(:),q.beta(:),q.volume(:)*u.volume,100*q.volume(:)/q.capacity,z]);
+ columns=[{'Ix','Iy','Iz','Roll ref, deg','Pitch ref, deg',['V, ' u.volumeName],'Fill, %'},valueColumns,{'Status'}];
+ data=num2cell([q.inertia,q.alpha(:),q.beta(:),q.volume(:)*u.volume,100*q.volume(:)/q.capacity,z]);
  for j=1:size(z,1)
     for k=1:size(z,2)
         v=z(j,k);
-        if isnan(v), data{j,4+k}='N/A';
-        elseif isinf(v), if v>0, data{j,4+k}='+Inf (limit)'; else, data{j,4+k}='-Inf (limit)'; end
+        if isnan(v), data{j,7+k}='N/A';
+        elseif isinf(v), if v>0, data{j,7+k}='+Inf (limit)'; else, data{j,7+k}='-Inf (limit)'; end
         end
     end
  end
  set(tableView,'ColumnName',columns,'Data',[data,q.status]);
  set(selectionInfo,'String',sprintf('%d/%d valid samples | select a row to open Model',sum(q.valid(:)),numel(q.valid)));
+end
+function drawDirectionSurface(X,Y,z,names,label,tri)
+ colors=lines(size(z,2)); selected=1:size(z,2);
+ if preferredComponent>=1&&preferredComponent<=size(z,2), selected=preferredComponent; end
+ handles=cell(1,numel(selected));
+ for k=1:numel(selected)
+    j=selected(k); v=z(:,j); good=isfinite(v); v(~good)=NaN;
+    faces=tri(all(good(tri),2),:);
+    if isempty(faces)
+        h=plot3(plotAx,X,Y,v,'.','Color',colors(j,:),'DisplayName',names{j},'Tag','CalibrationSeries');
+    else
+        h=trisurf(faces,X,Y,v,'Parent',plotAx,'FaceColor',colors(j,:),'FaceAlpha',.55, ...
+            'EdgeColor',colors(j,:),'EdgeAlpha',.35,'DisplayName',names{j},'Tag','CalibrationSeries');
+        plot3(plotAx,X(good),Y(good),v(good),'.','Color',colors(j,:),'HandleVisibility','off','Tag','CalibrationSampleMarkers');
+    end
+    handles{k}=h;
+ end
+ if size(z,2)>1, legend(plotAx,[handles{:}],reshape(names(selected),1,[]),'Location','best'); end
+ zlabel(plotAx,label); view(plotAx,3);
 end
 function drawSeries(X,Y,z,names,label,isSurface,onPick)
  % Common series selection and rendering for every scalar plot axis mode.
@@ -597,13 +653,13 @@ function showCoverage(m)
         'Data',[rows(:,1:2)*u.volume,100*rows(:,1:2)/result.capacity,rows(:,3)]);
     set(selectionInfo,'String','Select interval to show its midpoint in Model.');
  else
-    a=[coverage.alphaDeg].'; b=[coverage.betaDeg].'; p=[coverage.blindPercent].';
-    scatter(plotAx,b,a,65,p,'filled'); colormap(plotAx,parula(64)); caxis(plotAx,[0 100]); colorbar(plotAx);
-    xlabel(plotAx,'Pitch, deg'); ylabel(plotAx,'Roll, deg');
-    title(plotAx,'Blind fraction, % (completed angle pairs only)');
-    set(tableView,'ColumnName',{'Roll, deg','Pitch, deg','Blind, %',['Blind, ' u.volumeName],['Largest blind, ' u.volumeName]}, ...
-        'Data',[a,b,p,[coverage.blindVolume].'*u.volume,[coverage.largestBlindVolume].'*u.volume]);
-    set(selectionInfo,'String','Select an angle row to open its intervals.');
+    D=result.directions(1:result.completedPairs,:); a=[coverage.alphaDeg].'; b=[coverage.betaDeg].'; p=[coverage.blindPercent].';
+    scatter3(plotAx,D(:,1),D(:,2),D(:,3),65,p,'filled'); colormap(plotAx,parula(64)); caxis(plotAx,[0 100]); colorbar(plotAx);
+    xlabel(plotAx,'Ix'); ylabel(plotAx,'Iy'); zlabel(plotAx,'Iz'); axis(plotAx,'equal'); view(plotAx,3);
+    title(plotAx,'Blind fraction, % (completed directions)');
+    set(tableView,'ColumnName',{'Ix','Iy','Iz','Roll ref, deg','Pitch ref, deg','Blind, %',['Blind, ' u.volumeName],['Largest blind, ' u.volumeName]}, ...
+        'Data',[D,a,b,p,[coverage.blindVolume].'*u.volume,[coverage.largestBlindVolume].'*u.volume]);
+    set(selectionInfo,'String','Select a direction row to open its intervals.');
  end
  grid(plotAx,'on');
 end
@@ -629,13 +685,3 @@ function saveCsv(~,~)
 end
 end
 
-function a=angleRange(row)
-validateattributes(row,{'numeric'},{'real','finite','numel',3});
-lo=row(1); hi=row(2); step=row(3);
-if lo>hi||step<=0
-    error('Angles require start <= end and positive step.');
-end
-if (hi-lo)/step>2000, error('Too many angular samples.'); end
-a=lo:step:hi;
-if hi-a(end)>16*eps(max(1,abs(hi))), a(end+1)=hi; else, a(end)=hi; end
-end

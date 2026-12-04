@@ -4,7 +4,7 @@ function changed = tankProjectChanged(saved,current)
 if isempty(saved), changed=true; return; end
 ignored={'selectedTab','viewAngles','history','showSensors','displayUnits'};
 saved=rmfield(saved,intersect(fieldnames(saved),ignored)); current=rmfield(current,intersect(fieldnames(current),ignored));
-ignored={'metric','pair','plotAxes','plotComponent','fixedFillText'};
+ignored={'metric','pair','plotAxes','plotBranch','plotComponent','fixedFillText'};
 saved.calibration=rmfield(saved.calibration,intersect(fieldnames(saved.calibration),ignored));
 current.calibration=rmfield(current.calibration,intersect(fieldnames(current.calibration),ignored));
 changed=~isequaln(saved,current);

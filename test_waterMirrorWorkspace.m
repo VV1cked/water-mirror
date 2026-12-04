@@ -14,7 +14,7 @@ ax=findall(f,'Tag','TankAxes');
 assert(numel(ax)==1 && get(workspace,'Parent')==model);
 assert(numel(get(tabs,'Children'))==3 && isempty(findall(f,'Tag','SensorsPage')));
 plotModes=findall(f,'Tag','CalibrationPlotAxes'); plotArea=findall(f,'Tag','CalibrationAxes');
-assert(numel(get(plotModes,'String'))==6);
+assert(numel(get(plotModes,'String'))==10);
 pos=get(plotArea,'Position'); assert(pos(2)>=.49);
 assert(get(tabs,'SelectedTab')==model);
 roll=findall(f,'Tag','RollAngle'); pitch=findall(f,'Tag','PitchAngle');

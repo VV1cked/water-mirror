@@ -157,7 +157,7 @@ function chooseAttitudeAxes(~,~)
  [newFrame,newAxes]=tankAttitudeFrame([roll;options(j)]);
  if isequal(attitudeAxes,newAxes), return; end
  attitudeAxes=newAxes; attitudeFrame=newFrame; refV=NaN; ref=[];
- syncAttitudeLabel(); calibrationChanged(); update([],[]);
+ syncAttitudeLabel(); calibrationIO.setAxes(attitudeAxes); update([],[]);
 end
 function setAngles(alpha,beta)
  % Keep saved/requested angles, including values outside the default slider span.
@@ -368,17 +368,19 @@ function update(~,~)
  busy=true; set(statusBar,'String','Calculating model...'); clean=onCleanup(@unlock); %#ok<NASGU>
  target=get(v,'Value'); deg=[get(a,'Value');get(b,'Value')]; ang=tankAttitudeRadians(deg);
  n=tankAttitudeNormal(ang,attitudeFrame);
+  inertia=-n;
  sensorN=n; sensorH=[NaN NaN]; sensorState={'unavailable','unavailable'};
  method=get(mode,'Value');
  if method==2, sensorState{2}='disabled'; elseif method==3, sensorState{1}='disabled'; end
  set(la,'String',sprintf('Roll: %+.2f deg',deg(1))); set(lb,'String',sprintf('Pitch: %+.2f deg',deg(2)));
  set(lv,'String',sprintf('Fill: %.3f %%',100*target/mesh.capacity)); set(ve,'String',sprintf('%.17g',target));
  set(cap,'String',sprintf('Max %.7g m^3',mesh.capacity));
+  set(p,'Title',sprintf('Roll %s | Pitch %s | I = [%+.3f %+.3f %+.3f]',axisName(attitudeAxes(1)),axisName(attitudeAxes(2)),inertia));
 
  clearPlot(lineO,cO); clearPlot(lineD,cD); setPoint(gO,nan(3,1)); setPoint(gD,nan(3,1));
  odeData=[]; directData=[]; go=nan(3,1); gd=nan(3,1); massText='';
  set(massInfo,'String','');
- msg=sprintf('Mesh: %d triangles | Capacity %.9g m^3\nTarget %.9g m^3 | roll %+.2f, pitch %+.2f\n',size(mesh.T,1),mesh.capacity,target,deg(1),deg(2));
+ msg=sprintf('Mesh: %d triangles | Capacity %.9g m^3\nTarget %.9g m^3 | roll %+.2f, pitch %+.2f\nInertia direction: [%+.8g %+.8g %+.8g]\n',size(mesh.T,1),mesh.capacity,target,deg(1),deg(2),inertia);
  if target==0||target==mesh.capacity
   set(summary,'String',[msg 'Empty/full tank: no free surface. No iterations.']);
   if target==0

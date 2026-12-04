@@ -43,6 +43,7 @@ run_water_mirror('examples/rounded_tank.stl')  % rounded elliptical tank, 1024 t
 run_water_mirror('tank.stl')                   % custom STL (coordinates in metres)
 test_waterMirror_mesh                          % numerical checks without GUI
 test_tankAttitude                              % configurable attitude axes and large angles
+test_tankInertiaCalibration                    % direction grid, reference angles and calibration
 test_readTankSTL                               % ASCII/binary STL reader checks
 test_mirrorSegment                             % segment and cavity containment checks
 test_meshContainsSegment                       % containment checks only
@@ -97,7 +98,8 @@ axes (+X, -X, +Y, -Y, +Z, -Z); the two directions must be perpendicular.
 The default is roll +X, pitch +Y. The upright direction at zero angles
 is their cross product (+Z by default). Changing these settings changes
 the physical interpretation of the imported geometry, not the coordinates
-of vertices or sensors. Existing calibration results become stale.
+of vertices or sensors. Direction-based calibration remains physically valid;
+only its reference roll/pitch values change.
 
 The convention is conventional ordered roll and pitch: in the right-handed
 attitude frame B=[roll,pitch,up], R=Ry(beta)*Rx(alpha). Positive angles
@@ -108,16 +110,16 @@ roll does not change the normal; this is a coordinate degeneracy, not a
 limit of the geometry solver.
 
 Both Model sliders default to -180 to +180 degrees and expand if a saved
-or selected calibration angle lies outside that interval. Calibration accepts
-finite angles without a +/-45 degree bound. Degree-based computations use
+or selected reference angle lies outside that interval. Degree-based Model computations use
 equivalent principal angles, including the Model ODE path from zero; stored
-angles and calibration labels retain the original values. Explicit paths
+angles retain the original values. Model also reports the effective inertia
+direction I=-n in STL coordinates. Explicit paths
 passed in radians to waterMirror are not reduced.
 
-The optional final arguments of waterMirror and calibrateTank accept a
+The optional final arguments of waterMirror and calibrateTankDirections accept a
 two-element vector of signed axis codes (+/-1=X, +/-2=Y, +/-3=Z); omitted
 arguments preserve the +X/+Y default. Projects and calibration snapshots
-store attitudeAxes. CSV includes roll_axis and pitch_axis signed codes.
+store attitudeAxes. CSV includes roll_axis and pitch_axis signed codes and Ix,Iy,Iz.
 
 ## Rounded tank
 
@@ -282,19 +284,28 @@ coordinates directly rather than dragging in the 3D plot.
 ## Calibration prototype
 
 Open the Calibration tab after arranging sensors. All listed sensors must be
-valid; incomplete or invalid rows must be fixed/deleted first. Set roll and
-pitch start/end/step (finite degrees, positive step), and the number of uniform h samples
-per angle pair (default 51). Both range endpoints are included. Run calibration
-takes a snapshot of the current cavity and sensor configuration. For each
-angle pair it samples the exact STL volume and sensor readings at uniform h
+valid; incomplete or invalid rows must be fixed/deleted first. Set start/end/step
+for the three dimensionless components Ix,Iy,Iz of the effective inertia
+direction in STL coordinates, and the number of uniform h samples per
+direction (default 51). Components lie in [-1,1] and their squared sum
+is one. The grid samples all three coordinate-pair charts: for each
+pair of requested component values, both signs of the third component
+are derived from the unit-sphere equation and filtered by its bounds.
+Duplicate directions are removed; the derived component is not required
+to coincide with an input step. The positive free-surface normal is
+n=-I, where I is a unit vector pointing into the liquid. No zero-vector
+equilibrium or acceleration magnitude is modeled.
+
+Run calibration takes a snapshot of the current cavity and sensor configuration.
+For each direction it samples the exact STL volume and sensor readings at uniform h
 levels plus all sensor endpoint projections. This produces a nonuniform
 volume grid; no hydrostatic root solve or volume interpolation is used.
 The empty/full endpoints have exact volumes, 0/100% sensor readings and
 zero physical mirror area. Sensitivities use geometric section limits,
 not the displayed zero area at these endpoints.
 
-Stop is cooperative: it discards the unfinished angle pair and retains
-complete pairs. The popup selects a completed pair. The plot offers wet
+Stop is cooperative: it discards the unfinished direction and retains
+complete directions. The popup selects a completed direction. The plot offers wet
 percentage, wet length, h versus volume, sensitivity dL/dV and active sensor
 count; the table contains raw samples. Lines between sample markers are only
 visual guides, not an interpolation model (especially for parallel sensors,
@@ -322,22 +333,22 @@ inverse identifiability. Geometry and sensor edits mark existing results as a pr
 snapshot; the interactive angle/volume sliders do not affect a calibration.
 
 Save MAT stores the full result including the original mesh, sensor endpoints,
-IDs, angle ranges, data and cancellation state. Save CSV writes one row per
-angle/level/sensor, including sensor coordinates, actual volume, wet length,
+IDs, requested unit directions, data and cancellation state. Save CSV writes one row per
+direction/level/sensor, including sensor coordinates, actual volume, wet length,
 fraction, sensitivity and completion metadata. Area is numeric including zero;
 sensitivity_status identifies the selected side. The two appended limit
-columns are numeric (Inf allowed), blank only for a nonexistent side. Only completed angle pairs
+columns are numeric (Inf allowed), blank only for a nonexistent side. Only completed directions
 are exported. Calibration results can also be saved with the entire project. Limits: at most 200,000
 estimated levels and 2,000,000 estimated sensor readings per run.
 
 ```matlab
 xyz = [.5 .4 .1 .5 .4 .9];
-cal = calibrateTank(mesh,xyz,1,-30:15:30,-30:15:30,51);
+D = tankInertiaGrid([-1 1 .25;-1 1 .25;-1 0 .25]);
+cal = calibrateTankDirections(mesh,xyz,1,D,51);
 exportTankCalibrationCSV(cal,'calibration.csv');
 ```
 
-This first prototype intentionally has no polynomial fitting, common volume
-grid, inverse model or angular interpolation. It does not rerun or alter the
+This first prototype intentionally has no polynomial fitting, inverse model or directional interpolation. It does not rerun or alter the
 interactive hydrostatic solvers. MATLAB runtime testing remains outstanding.
 
 ## Saving and opening a project
@@ -350,7 +361,7 @@ A self-contained version-1 project MAT file includes:
 - signed roll/pitch axes, angles, actual volume, solver selection, drift diagnostics and sensor visibility;
 - selected tab, history selector and 3D viewing angles (1 diagnostics,
   2 combined Model, 3 calibration; legacy index 4 also opens Model);
-- calibration input settings, selected curve/metric and the full version-4
+- calibration input settings, selected curve/metric and the full version-5
   calibration snapshot, including stopped runs and stale results.
 
 Open validates the project and rebuilds the prepared mesh and sensor validity
@@ -380,7 +391,7 @@ saveTankProject('copy.mat',p);
 
 ## Blind-zone analysis
 
-Calibration offers Blind zones (intervals) and Blind fraction by angles.
+Calibration offers Blind zones (intervals) and Blind fraction by direction.
 A blind zone is a positive-volume interval in which all ideal sensor readings
 are constant. Endpoint projections partition the h domain; a nonparallel
 sensor is responsive on the open interval between its endpoints. Parallel
@@ -390,8 +401,8 @@ parallel. Interval widths use actual STL volumes; zero-width intervals are
 excluded. Adjacent equal-count intervals are merged except at parallel-sensor
 step events, which may distinguish their adjacent blind intervals. The plot and table
 show responsive sensor counts, total blind percentage and largest blind
-interval. The angular scatter and table show completed pairs only, without
-angular interpolation. Select an interval to inspect its midpoint in Model
+interval. The unit-sphere scatter and table show completed directions only, without
+directional interpolation. Select an interval to inspect its midpoint in Model
 when the snapshot is current. This is coverage analysis for known angles,
 not a noise threshold or a proof of joint volume/angle identifiability.
 
@@ -405,7 +416,7 @@ camera rotation/pan tools to select individual graphic objects.
 Calibration plots with volume on the horizontal axis allow a click on a
 curve to select the nearest actual sample; the existing Show selected sample
 in Model button opens its state when the calibration is current. No
-interpolated sample is created. Select an angle table row in the blind
+interpolated sample is created. Select a direction table row in the blind
 fraction view to open its interval detail.
 
 Mass center displacement and Mass center distance use the full-tank
@@ -417,7 +428,7 @@ zero. These are sample statistics, not extrema of a continuous model.
 The underlying massCenter data remain in existing project/MAT/CSV exports;
 no new calibration schema is needed.
 
-## Display units and angular slices
+## Display units and direction slices
 
 The Units menu selects m or mm independently of m^3 or L. Volume entry,
 sensor endpoint and batch entry, model readouts, calibration tables and plots
@@ -428,42 +439,38 @@ numerical data (MAT, project and CSV) remain SI. Display units are saved
 as optional project metadata; older projects default to SI. Changing the
 display units alone does not mark the project dirty or rerun a solver.
 
-The Roll - Pitch plot evaluates every completed angle pair at one requested
-fill percentage using meshLevel on the saved calibration geometry (to the existing solver's
-volume tolerance), not interpolation of unequal volume grids. Enter the fill percentage to update the plot automatically; the characteristic
-and Series selectors choose the displayed quantities.
-The surface and table show available angle pairs; missing or nonconvergent
-levels are reported, not silently approximated. Empty centroid coordinates
-are unavailable. Stop retains evaluated samples. A valid row opens Model
-at the target volume if the snapshot is current.
+Direction slices at fixed fill use meshLevel on the saved calibration geometry
+to evaluate the requested volume directly, rather than interpolating stored
+sensor readings. Roll/pitch are derived reference angles, with pitch in
+[-90,90] degrees and roll chosen as zero at the poles of that parameterization.
+Opening a valid row in Model applies an equivalent roll/pitch orientation.
 
 ## Calibration plot axes
 
-Select V, Roll, Pitch, V - Roll, V - Pitch or Roll - Pitch in Plot axes.
-V uses the original calibrated volume samples at the independently selected
-fixed roll and pitch. Roll and Pitch use fixed fill and the other angle.
-V-angle surfaces use a common uniform fill grid, fixing the other angle.
-Roll-Pitch uses fixed fill. Separate Fixed roll and Fixed pitch selectors
-offer completed calibration angles; only relevant parameters are enabled.
-All plot controls are grouped above the axes in Plot settings.
-The grid updates automatically after a change of axes, fixed fill or
-relevant fixed angle, including for mirror area. Rebuild plot retries or
-recomputes the current grid; Stop cancels a running calculation. Choose
-the characteristic and Series: All (default) or one named sensor/component.
-The same selection applies to every axis mode. Curves and translucent
-surfaces use consistent series colors and a legend, and the table retains
-all data regardless of the visibility filter. Mesh level is solved
-directly at each requested volume to solver tolerance (or an exactly
-matching unique calibration sample is reused). No interpolation of sensor
-readings is performed. Surface facets only connect available adjacent
-samples; missing values and infinite limits are excluded from the surface,
-with their status/limit shown in the table. The grid is session-local and
-the existing special trajectory and blind-zone views remain available.
-Plot axes, fixed fill text and component selection are optional saved view
-preferences; the derived grid itself is not persisted.
-The old Angular slice at fill project metric opens the Roll-Pitch view
-with mass center selected; mirror area is a new scalar characteristic.
-Extra space below the axes keeps the labels away from the table controls.
+Select V, Ix, Iy, Iz, V-Ix, V-Iy, V-Iz, Ix-Iy, Ix-Iz or Iy-Iz.
+V uses the original samples at a selected completed inertia direction.
+For a single component or volume-component slice, select the fixed
+transverse component and sign of the remaining component. For two
+component surfaces select the hemisphere by the sign of the remaining
+component and a fixed fill. This avoids combining physically different
+directions at the same projected coordinates.
+
+All plot controls are grouped above the axes. Plots update automatically
+when relevant parameters change. Rebuild plot retries the current grid;
+Stop cancels calculation. All sensor/component series are shown by default,
+or select one in Series. Paired-component surfaces use triangulated visual
+facets over sampled projected directions; volume-component surfaces use a
+common volume grid. Missing/nonfinite samples are omitted from facets and
+reported in the table. These are visualization facets, not an interpolation
+model for calibration readings. Data are evaluated at sampled directions
+and target volumes, with reference angles and all inertia components
+included in the table. Plot preferences (axes, hemisphere, fixed fill,
+series and selected direction) are saved; derived plot data are not.
+
+The former angle-based functions remain for the existing numerical
+regression tests and older snapshots. The active Calibration workspace
+uses version-5 direction snapshots; old angular snapshots are converted
+from their stored completed normals when opened in the GUI.
 
 ## Verification
 

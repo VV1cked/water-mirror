@@ -30,12 +30,16 @@ p.anglesDeg=double(p.anglesDeg(:)); p.viewAngles=double(p.viewAngles(:).');
 c=p.calibration;
 required(c,{'ranges','levelsText','metric','pair','result','stale'});
 % Preserve unfinished input settings; actual calibration validates ranges.
-validateattributes(c.ranges,{'numeric'},{'real','size',[2 3]});
-if any(isinf(c.ranges(:)))||~ischar(c.levelsText)||size(c.levelsText,1)>1
+validateattributes(c.ranges,{'numeric'},{'real','2d','ncols',3});
+if ~any(size(c.ranges,1)==[2 3])||any(isinf(c.ranges(:)))||~ischar(c.levelsText)||size(c.levelsText,1)>1
     error('Invalid calibration settings.');
 end
 checkInteger(c.metric,1,15); checkInteger(c.stale,0,1);
-if isfield(c,'plotAxes'), checkInteger(c.plotAxes,1,6); end
+if isfield(c,'plotAxes'), checkInteger(c.plotAxes,1,10); end
+if isfield(c,'plotBranch')
+    validateattributes(c.plotBranch,{'numeric'},{'real','finite','scalar'});
+    if abs(c.plotBranch)~=1, error('Invalid direction branch.'); end
+end
 if isfield(c,'plotComponent'), checkInteger(c.plotComponent,0,flintmax); end
 if isfield(c,'fixedFillText')&&(~ischar(c.fixedFillText)||size(c.fixedFillText,1)>1)
     error('Invalid fixed fill text.');
@@ -49,7 +53,8 @@ else
     % geometry or sensors as current, even if the stored flag says so.
     matches=isequal(r.vertices,mesh.P)&&isequal(r.faces,mesh.T)&& ...
         isequal(r.sensorXYZ,p.sensorXYZ)&&isequal(r.sensorIDs,p.sensorIDs)&& ...
-        isequal(r.attitudeAxes,p.attitudeAxes);
+        (r.version==5||isequal(r.attitudeAxes,p.attitudeAxes));
+    if r.version==5&&~isequal(r.attitudeAxes,p.attitudeAxes), r=tankReframeCalibration(r,p.attitudeAxes); end
     c.stale=logical(c.stale)||~matches;
     c.result=r;
 end
@@ -58,10 +63,10 @@ end
 
 function r=validateCalibration(r)
 required(r,{'version','capacity','vertices','faces','sensorXYZ','sensorIDs', ...
-    'alphaDeg','betaDeg','nLevels','totalPairs','completedPairs','sampleCount', ...
+    'nLevels','totalPairs','completedPairs','sampleCount', ...
     'cancelled','seconds','curves'});
-if ~isequal(r.version,3)&&~isequal(r.version,4), error('Unsupported embedded calibration version.'); end
-legacy=isequal(r.version,3);
+if ~isscalar(r.version)||~any(r.version==[3 4 5]), error('Unsupported embedded calibration version.'); end
+legacy=isequal(r.version,3); directional=isequal(r.version,5);
 if ~isfield(r,'attitudeAxes'), r.attitudeAxes=[1;2]; end
 [B,r.attitudeAxes]=tankAttitudeFrame(r.attitudeAxes);
 m=prepareTankMesh(r.vertices,r.faces);
@@ -71,12 +76,23 @@ validateattributes(r.sensorXYZ,{'numeric'},{'real','finite','2d','ncols',6,'none
 r.sensorIDs=checkIDs(r.sensorIDs,size(r.sensorXYZ,1));
 s=prepareTankSensors(m,r.sensorXYZ); ns=numel(s);
 if any(~[s.valid]), error('Invalid sensor in calibration snapshot.'); end
-validateattributes(r.alphaDeg,{'numeric'},{'real','finite','vector','nonempty'});
-validateattributes(r.betaDeg,{'numeric'},{'real','finite','vector','nonempty'});
-if any(diff(r.alphaDeg(:))<=0)||any(diff(r.betaDeg(:))<=0), error('Invalid angle grid.'); end
+if directional
+    required(r,{'directions'});
+    validateattributes(r.directions,{'numeric'},{'real','finite','2d','ncols',3,'nonempty'});
+    if any(abs(sum(r.directions.^2,2)-1)>1e-12)||size(unique(round(r.directions*1e13),'rows'),1)~=size(r.directions,1)
+        error('Invalid unit direction grid.');
+    end
+    totalDirections=size(r.directions,1);
+else
+    required(r,{'alphaDeg','betaDeg'});
+    validateattributes(r.alphaDeg,{'numeric'},{'real','finite','vector','nonempty'});
+    validateattributes(r.betaDeg,{'numeric'},{'real','finite','vector','nonempty'});
+    if any(diff(r.alphaDeg(:))<=0)||any(diff(r.betaDeg(:))<=0), error('Invalid angle grid.'); end
+    totalDirections=numel(r.alphaDeg)*numel(r.betaDeg);
+end
 checkInteger(r.nLevels,2,2001);
 checkInteger(r.totalPairs,1,200000);
-if r.totalPairs~=numel(r.alphaDeg)*numel(r.betaDeg), error('Invalid calibration grid size.'); end
+if r.totalPairs~=totalDirections, error('Invalid calibration grid size.'); end
 checkInteger(r.completedPairs,0,r.totalPairs); checkInteger(r.cancelled,0,1);
 if ~r.cancelled&&r.completedPairs~=r.totalPairs, error('Incomplete calibration without cancellation.'); end
 checkInteger(r.sampleCount,0,200000);
@@ -91,13 +107,20 @@ for i=1:numel(r.curves)
     c=r.curves(i);
     required(c,{'alphaDeg','betaDeg','n','h','volume','area','wetLength','wetFraction', ...
         'sensitivity','sensitivityLeft','sensitivityRight','sensitivityState','activeCount'});
-    ia=floor((i-1)/numel(r.betaDeg))+1; ib=mod(i-1,numel(r.betaDeg))+1;
-    if ~isequal(c.alphaDeg,r.alphaDeg(ia))||~isequal(c.betaDeg,r.betaDeg(ib))
-        error('Invalid calibration angle pair.');
-    end
     validateattributes(c.n,{'numeric'},{'real','finite','size',[3 1]});
-    expectedN=tankAttitudeNormal(tankAttitudeRadians([c.alphaDeg;c.betaDeg]),B);
-    if norm(c.n-expectedN)>1e-12, error('Calibration normal does not match attitude axes.'); end
+    if directional
+        required(c,{'inertia'});
+        if ~isequal(c.inertia,r.directions(i,:).')||~isequal(c.n,-c.inertia)
+            error('Calibration inertia/normal mismatch.');
+        end
+        a=tankInertiaAngles(c.inertia,r.attitudeAxes);
+        if norm([c.alphaDeg;c.betaDeg]-a)>1e-10, error('Invalid reference angles.'); end
+    else
+        ia=floor((i-1)/numel(r.betaDeg))+1; ib=mod(i-1,numel(r.betaDeg))+1;
+        if ~isequal(c.alphaDeg,r.alphaDeg(ia))||~isequal(c.betaDeg,r.betaDeg(ib)), error('Invalid calibration angle pair.'); end
+        expectedN=tankAttitudeNormal(tankAttitudeRadians([c.alphaDeg;c.betaDeg]),B);
+        if norm(c.n-expectedN)>1e-12, error('Calibration normal does not match attitude axes.'); end
+    end
     validateattributes(c.h,{'numeric'},{'real','finite','column'});
     k=numel(c.h); checkInteger(k,2,r.nLevels+2*ns);
     if any(diff(c.h)<=0), error('Invalid calibration levels.'); end
@@ -147,7 +170,7 @@ for i=1:numel(r.curves)
     total=total+k;
 end
 if total~=r.sampleCount||total*ns>2000000, error('Invalid calibration sample count.'); end
-r.version=4;
+if ~directional, r.version=4; end
 end
 function curves=addEmptyMassCenterField(curves)
 % Add schema even for an empty struct array without creating a curve.
