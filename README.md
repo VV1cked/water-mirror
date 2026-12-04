@@ -16,6 +16,7 @@ test_drawTankSensors                           % hidden graphics cleanup regress
 test_tankProject                               % project persistence round trip
 test_prepareParallelSensors                    % common-direction batch entry
 test_waterMirrorWorkspace                      % workspace graphics smoke test
+test_tankCalibrationCoverage                   % blind interval and coverage tests
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -284,11 +285,13 @@ Open validates the project and rebuilds the prepared mesh and sensor validity
 before replacing the live session. It then recalculates the interactive
 solution rather than persisting graphics or transient solver caches. It
 restores the saved calibration without rerunning it; an inconsistent geometry
-or sensor snapshot is marked stale. Opening a project asks for confirmation
-before replacing the session. Save/open are unavailable while calibration or
+or sensor snapshot is marked stale. Opening or closing a modified project offers Save, Discard or Cancel.
+The title shows * for unsaved project content. Changes to geometry, sensors,
+angles, volume, solver settings or calibration inputs/results are tracked;
+view-only navigation (tab, camera, plot selection and visibility) does not
+mark the project dirty, but is still saved explicitly. Save/open are unavailable while calibration or
 interactive calculation is running. Save writes a temporary MAT file before
-replacing the destination. There is no autosave or unsaved-change detection;
-save explicitly before closing or opening another project.
+replacing the destination. There is no autosave. Cancelled or failed saves do not allow replacement.
 
 Only open trusted MAT files. Project files contain a variable named project
 and are distinct from the existing calibration-only MAT export. Unsupported
@@ -303,11 +306,29 @@ demo_waterMirror('tank_project.mat')
 saveTankProject('copy.mat',p);
 ```
 
+## Blind-zone analysis
+
+Calibration offers Blind zones (intervals) and Blind fraction by angles.
+A blind zone is a positive-volume interval in which all ideal sensor readings
+are constant. Endpoint projections partition the h domain; a nonparallel
+sensor is responsive on the open interval between its endpoints. Parallel
+sensor jumps are not continuous volume observability. Near-parallel
+projections within the coordinate-scaled contact tolerance are treated as
+parallel. Interval widths use actual STL volumes; zero-width intervals are
+excluded. Adjacent equal-count intervals are merged except at parallel-sensor
+step events, which may distinguish their adjacent blind intervals. The plot and table
+show responsive sensor counts, total blind percentage and largest blind
+interval. The angular scatter and table show completed pairs only, without
+angular interpolation. Select an interval to inspect its midpoint in Model
+when the snapshot is current. This is coverage analysis for known angles,
+not a noise threshold or a proof of joint volume/angle identifiability.
+
 ## Interface development priorities
 
 Workspace layout, mass-center calibration, common-direction batch sensor
 entry, table-to-model navigation and table-to-geometry highlighting are implemented.
-Next priorities: unsaved change tracking, reverse sensor selection and analysis. Dragging sensor endpoints and recent projects are excluded
+Unsaved change tracking and blind-zone analysis are implemented.
+Next priorities: reverse sensor selection, units and additional analysis. Dragging sensor endpoints and recent projects are excluded
 from the current plan. Analysis views and units may follow.
 
 ## Verification

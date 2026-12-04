@@ -15,6 +15,13 @@ name=[tempname '.mat']; cleanup=onCleanup(@()remove(name)); %#ok<NASGU>
 saveTankProject(name,project);
 [p,q,s]=loadTankProject(name);
 assert(isequaln(project,p)&&isequal(m.P,q.P)&&isequal(m.T,q.T)&&s.valid);
+assert(~tankProjectChanged(project,p));
+viewOnly=p; viewOnly.selectedTab=2; viewOnly.calibration.metric=11;
+assert(~tankProjectChanged(project,viewOnly));
+changed=p; changed.volume=.5*m.capacity; assert(tankProjectChanged(project,changed));
+changed=p; changed.calibration.levelsText='7'; assert(tankProjectChanged(project,changed));
+changed=p; changed.calibration.result=[]; assert(tankProjectChanged(project,changed));
+assert(tankProjectChanged([],p));
 % Old version-3 calibration projects are upgraded without rerunning sensor calibration.
 old=project; old.calibration.result.version=3;
 old.calibration.result.curves=rmfield(old.calibration.result.curves,'massCenter');

@@ -3,7 +3,7 @@ function f = demo_waterMirror(filename)
 % demo_waterMirror                 built-in stepped tank
 % demo_waterMirror('tank.stl')     STL coordinates must be in metres
 % demo_waterMirror('project.mat')  restore saved project
-startup=[]; projectPath='';
+startup=[]; projectPath=''; savedState=[]; initialized=false; dirty=true;
 if nargin<1
  mesh=steppedTankMesh;
 else
@@ -93,7 +93,7 @@ readingTable=uitable(sensorControls,'Units','normalized','Position',[.025 .02 .9
  'ColumnWidth',{40 62 100 74 66 74 62 86 180 85 85 180}, ...
  'RowName',[],'ColumnEditable',false(1,12));
 odeData=[]; directData=[]; busy=false;
-[calibrationChanged,calibrationIO]=createCalibrationPanel(calibrationPage,@calibrationSnapshot,@showCalibrationPoint);
+[calibrationChanged,calibrationIO]=createCalibrationPanel(calibrationPage,@calibrationSnapshot,@showCalibrationPoint,@refreshDirty);
 set(right,'SelectionChangedFcn',@switchWorkspace);
 projectMenu=uimenu(f,'Label','Project');
 uimenu(projectMenu,'Label','Open...','Callback',@openProject,'Accelerator','O');
@@ -109,7 +109,9 @@ if isempty(startup)
 else
  applyProject(startup,mesh,startupSensors);
 end
-setProjectTitle();
+if ~isempty(startup), savedState=captureProject(); dirty=false; end
+initialized=true; setProjectTitle();
+set(f,'CloseRequestFcn',@closeProject);
 
 function switchWorkspace(~,~)
  % Reparent the whole model panel including axes and legend; never clone
@@ -141,7 +143,27 @@ function showCalibrationPoint(alpha,beta,volume)
 end
 function setProjectTitle()
  if isempty(projectPath), name='Untitled'; else, [~,name,ext]=fileparts(projectPath); name=[name ext]; end
+ if dirty, name=[name ' *']; end
  set(f,'Name',['Water mirror | ' name]);
+end
+function refreshDirty(varargin)
+ if ~initialized||busy||calibrationIO.isRunning()||~ishandle(f), return; end
+ dirty=tankProjectChanged(savedState,captureProject());
+ setProjectTitle();
+end
+function closeProject(~,~)
+ if ~projectAvailable(), return; end
+ if confirmReplacement('Close project'), delete(f); end
+end
+function ok=confirmReplacement(action)
+ refreshDirty(); ok=true;
+ if ~dirty, return; end
+ answer=questdlg('Save changes to the current project?',action,'Save','Discard','Cancel','Save');
+ switch answer
+  case 'Save', ok=saveProject([],[]);
+  case 'Discard', ok=true;
+  otherwise, ok=false;
+ end
 end
 function tf=projectAvailable()
  tf=~busy && ~calibrationIO.isRunning();
@@ -158,29 +180,30 @@ function project=captureProject()
   'showSensors',get(showSensors,'Value'),'history',get(history,'Value'), ...
   'selectedTab',selected,'viewAngles',[az el],'calibration',calibrationIO.capture());
 end
-function saveProject(~,~)
- if ~projectAvailable(), return; end
- if isempty(projectPath), saveProjectAs([],[]); return; end
- writeProject(projectPath);
+function ok=saveProject(~,~)
+ ok=false; if ~projectAvailable(), return; end
+ if isempty(projectPath), ok=saveProjectAs([],[]); return; end
+ ok=writeProject(projectPath);
 end
-function saveProjectAs(~,~)
- if ~projectAvailable(), return; end
+function ok=saveProjectAs(~,~)
+ ok=false; if ~projectAvailable(), return; end
  if isempty(projectPath), default='tank_project.mat'; else, default=projectPath; end
  [name,folder]=uiputfile('*.mat','Save water-mirror project',default);
  if isequal(name,0), return; end
  [~,~,ext]=fileparts(name);
  if isempty(ext), name=[name '.mat'];
  elseif ~strcmpi(ext,'.mat'), errordlg('Use the .mat extension.','Project'); return; end
- writeProject(fullfile(folder,name));
+ ok=writeProject(fullfile(folder,name));
 end
-function writeProject(filename)
+function ok=writeProject(filename)
+ ok=false;
  try
   project=captureProject();
   saveTankProject(filename,project);
  catch err
   errordlg(err.message,'Save project'); return;
  end
- projectPath=filename; setProjectTitle();
+ projectPath=filename; savedState=project; dirty=false; setProjectTitle(); ok=true;
 end
 function openProject(~,~)
  if ~projectAvailable(), return; end
@@ -192,13 +215,12 @@ function openProject(~,~)
  catch err
   errordlg(err.message,'Open project'); return;
  end
- % Do not silently discard unsaved work. The current session is untouched
- % until the file is validated and the user confirms replacement.
- answer=questdlg('Replace the current session? Save unsaved work first if needed.', ...
-  'Open project','Open','Cancel','Cancel');
- if ~strcmp(answer,'Open'), return; end
+ % Validate before asking to discard/save the current session.
+ if ~confirmReplacement('Open project'), return; end
+ initialized=false;
  applyProject(project,newMesh,newSensors);
- projectPath=filename; setProjectTitle();
+ projectPath=filename; savedState=captureProject(); dirty=false;
+ initialized=true; setProjectTitle();
 end
 function applyProject(project,newMesh,newSensors)
  mesh=newMesh; sensors=newSensors; sensorXYZ=project.sensorXYZ;
@@ -240,6 +262,7 @@ function editVolume(~,~)
  set(v,'Value',min(q,mesh.capacity)); update([],[]);
 end
 function importMesh(~,~)
+ if busy, return; end
  [name,folder]=uigetfile('*.stl'); if isequal(name,0), return; end
  try
   new=loadSTL(fullfile(folder,name));
@@ -351,6 +374,7 @@ function unlock
   set(statusBar,'String',sprintf('%s | %.6g / %.6g m^3 (%.2f%%) | %d/%d valid sensors', ...
    state,get(v,'Value'),mesh.capacity,100*get(v,'Value')/mesh.capacity,valid,numel(sensors)));
  end
+ refreshDirty();
 end
 function syncSensorTable
  count=numel(sensorIDs);
@@ -387,7 +411,7 @@ end
 function addExamples(~,~)
  if busy, return; end
  before=numel(sensorIDs); insertExamples(); refreshSensors();
- if numel(sensorIDs)~=before, calibrationChanged(); end
+ if numel(sensorIDs)~=before, calibrationChanged(); refreshDirty(); end
  if numel(sensorIDs)==before
   set(sensorInfo,'String','No new valid example segments. Use Add sensor and edit coordinates.');
  end

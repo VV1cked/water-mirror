@@ -1,17 +1,18 @@
-function [markChanged,projectIO] = createCalibrationPanel(page,getSnapshot,showModel)
+function [markChanged,projectIO] = createCalibrationPanel(page,getSnapshot,showModel,onChanged)
 % CREATECALIBRATIONPANEL Classic MATLAB controls; no additional toolbox.
 % getSnapshot returns the current mesh, sensor coordinates and IDs.
 if nargin<3, showModel=[]; end
-result=[]; running=false; stopped=false; stale=false; selectedRow=[];
+if nargin<4, onChanged=@()[]; end
+result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[];
 settings=uipanel('Parent',page,'Title','Calibration settings','Units','normalized','Position',[.015 .02 .27 .96]);
 uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .91 .92 .07], ...
  'String','Angles (deg) and mirror sampling','HorizontalAlignment','left');
 ranges=uitable(settings,'Units','normalized','Position',[.04 .70 .92 .20], ...
  'Data',[-30 30 15;-30 30 15],'RowName',{'alpha, deg','beta, deg'}, ...
- 'ColumnName',{'Start','End','Step'},'ColumnEditable',true(1,3));
+ 'ColumnName',{'Start','End','Step'},'ColumnEditable',true(1,3),'CellEditCallback',@settingsChanged);
 uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .63 .92 .055], ...
  'String','h samples / pair','HorizontalAlignment','left');
-levels=uicontrol(settings,'Style','edit','Units','normalized','Position',[.04 .57 .92 .055],'String','51');
+levels=uicontrol(settings,'Style','edit','Units','normalized','Position',[.04 .57 .92 .055],'String','51','Callback',@settingsChanged);
 runButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.04 .49 .59 .065], ...
  'String','Run calibration','Callback',@run);
 stopButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.66 .49 .30 .065], ...
@@ -25,7 +26,7 @@ info=uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .21 
 pair=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.31 .92 .34 .055], ...
  'String',{'No data'},'Enable','off','Callback',@refresh);
 metric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.67 .92 .31 .055], ...
- 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory'},'Callback',@refresh);
+ 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory','Blind zones (intervals)','Blind fraction by angles'},'Callback',@refresh);
 plotAx=axes('Parent',page,'Units','normalized','Position',[.37 .43 .59 .43]);
 grid(plotAx,'on');
 tableView=uitable(page,'Units','normalized','Position',[.31 .025 .67 .31], ...
@@ -37,6 +38,9 @@ selectionInfo=uicontrol(page,'Style','text','Units','normalized','Position',[.58
 markChanged=@invalidate;
 projectIO=struct('capture',@captureState,'restore',@restoreState,'isRunning',@isRunning);
 
+function settingsChanged(~,~)
+ onChanged();
+end
 function tf=isRunning()
  tf=running;
 end
@@ -48,11 +52,11 @@ end
 function restoreState(state)
  % Caller validates the complete project before changing live state.
  if running, error('Stop calibration before opening a project.'); end
- result=state.result; stale=state.stale; stopped=false; clearSelection();
+ result=state.result; coverage=[]; stale=state.stale; stopped=false; clearSelection();
  set(ranges,'Data',state.ranges); set(levels,'String',state.levelsText);
  set(metric,'Value',state.metric);
  set(pair,'Value',1); set(tableView,'Data',cell(0,0),'ColumnName',{});
- legend(plotAx,'off'); cla(plotAx); grid(plotAx,'on');
+ colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx); grid(plotAx,'on');
  set([pair,matButton,csvButton],'Enable','off');
  if isempty(result)
     set(pair,'String',{'No data'});
@@ -72,11 +76,20 @@ function restoreState(state)
 end
 
 function selectRow(~,event)
- if running||isempty(result)||result.completedPairs==0||isempty(event.Indices), return; end
+ if running||isempty(result)||result.completedPairs==0, return; end
+ if isempty(event.Indices), clearSelection(); return; end
  c=result.curves(get(pair,'Value')); j=event.Indices(1,1);
- if j<1||j>numel(c.volume), return; end
+ m=get(metric,'Value');
+ if m==11, return; end
+ if m==10
+    q=coverage(get(pair,'Value')).intervals;
+    if j<1||j>size(q,1), return; end
+    set(selectionInfo,'String',sprintf('Interval %.7g to %.7g m^3; open midpoint',q(j,1),q(j,2)));
+ else
+    if j<1||j>numel(c.volume), return; end
+    set(selectionInfo,'String',sprintf('V=%.7g m^3 | h=%.7g m',c.volume(j),c.h(j)));
+ end
  selectedRow=j;
- set(selectionInfo,'String',sprintf('V=%.7g m^3 | h=%.7g m',c.volume(j),c.h(j)));
  if ~stale&&~isempty(showModel), set(showButton,'Enable','on'); end
 end
 function clearSelection()
@@ -90,7 +103,13 @@ function openSample(~,~)
   invalidate(); return;
  end
  c=result.curves(get(pair,'Value'));
- showModel(c.alphaDeg,c.betaDeg,c.volume(selectedRow));
+ if get(metric,'Value')==10
+    q=coverage(get(pair,'Value')).intervals;
+    volume=q(selectedRow,1)+(q(selectedRow,2)-q(selectedRow,1))/2;
+ else
+    volume=c.volume(selectedRow);
+ end
+ showModel(c.alphaDeg,c.betaDeg,volume);
 end
 function invalidate()
  if running || ~isempty(result)
@@ -116,11 +135,11 @@ function run(~,~)
  catch err
     errordlg(err.message,'Calibration settings'); return;
  end
- running=true; stopped=false; stale=false; result=[]; clearSelection();
+ running=true; stopped=false; stale=false; result=[]; coverage=[]; clearSelection();
  set([runButton,matButton,csvButton,pair,levels],'Enable','off');
  set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
  set(pair,'Value',1,'String',{'Calculating...'}); set(tableView,'Data',cell(0,0));
- legend(plotAx,'off'); cla(plotAx);
+ colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx);
  cleanup=onCleanup(@finish); %#ok<NASGU>
  timer=tic; lastUpdate=-Inf;
  try
@@ -166,6 +185,7 @@ function finish()
  if ~isempty(result)&&result.completedPairs>0
     set([pair,matButton,csvButton],'Enable','on');
  end
+ onChanged();
 end
 function showStatus()
  if isempty(result), return; end
@@ -179,10 +199,13 @@ function refresh(~,~)
  if isempty(result)||result.completedPairs==0||~ishandle(page), return; end
  clearSelection();
  c=result.curves(get(pair,'Value')); ids=result.sensorIDs; ns=numel(ids);
- legend(plotAx,'off'); cla(plotAx); hold(plotAx,'on');
+ colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx); hold(plotAx,'on');
  set(plotAx,'XLimMode','auto','YLimMode','auto','ZLimMode','auto');
  axis(plotAx,'normal'); view(plotAx,2); zlabel(plotAx,'');
  x=100*c.volume/result.capacity; m=get(metric,'Value');
+ if m==10||m==11
+    showCoverage(m); hold(plotAx,'off'); return;
+ end
  if m==1
     y=100*c.wetFraction; ylabel(plotAx,'Wet, %');
  elseif m==2
@@ -227,6 +250,35 @@ function refresh(~,~)
  % Display both one-sided limits and label absent sides.
  [columns,data]=calibrationTableData(c,result.capacity,ids);
  set(tableView,'ColumnName',columns,'Data',data);
+end
+function showCoverage(m)
+ if isempty(coverage), coverage=tankCalibrationCoverage(result); end
+ if m==10
+    q=coverage(get(pair,'Value')); rows=q.intervals;
+    edges=100*[rows(:,1);rows(end,2)]/result.capacity;
+    stairs(plotAx,edges,[rows(:,3);rows(end,3)],'LineWidth',1.8);
+    blind=rows(rows(:,3)==0,1:2);
+    if ~isempty(blind)
+        xx=[100*blind(:,1)/result.capacity,100*blind(:,2)/result.capacity,nan(size(blind,1),1)].';
+        yy=[zeros(size(blind)),nan(size(blind,1),1)].';
+        plot(plotAx,xx(:),yy(:),'r-','LineWidth',4);
+    end
+    xlabel(plotAx,'Tank fill, %'); ylabel(plotAx,'Responsive sensors');
+    xlim(plotAx,[0 100]); ylim(plotAx,[-.2 max(1,numel(result.sensorIDs))+.2]);
+    title(plotAx,sprintf('Blind %.2f%% | largest %.6g m^3',q.blindPercent,q.largestBlindVolume));
+    set(tableView,'ColumnName',{'V start, m^3','V end, m^3','Start, %','End, %','Responsive'}, ...
+        'Data',[rows(:,1:2),100*rows(:,1:2)/result.capacity,rows(:,3)]);
+    set(selectionInfo,'String','Select interval to show its midpoint in Model.');
+ else
+    a=[coverage.alphaDeg].'; b=[coverage.betaDeg].'; p=[coverage.blindPercent].';
+    scatter(plotAx,b,a,65,p,'filled'); colormap(plotAx,parula(64)); caxis(plotAx,[0 100]); colorbar(plotAx);
+    xlabel(plotAx,'Beta, deg'); ylabel(plotAx,'Alpha, deg');
+    title(plotAx,'Blind fraction, % (completed angle pairs only)');
+    set(tableView,'ColumnName',{'Alpha, deg','Beta, deg','Blind, %','Blind, m^3','Largest blind, m^3'}, ...
+        'Data',[a,b,p,[coverage.blindVolume].',[coverage.largestBlindVolume].']);
+    set(selectionInfo,'String','Select an angle pair above for interval detail.');
+ end
+ grid(plotAx,'on');
 end
 function saveMat(~,~)
  if running||isempty(result)||result.completedPairs==0, return; end
