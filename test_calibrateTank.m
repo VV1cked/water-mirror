@@ -5,7 +5,7 @@ F=[1 4 3 2;5 6 7 8;1 2 6 5;2 3 7 6;3 4 8 7;4 1 5 8];
 T=[F(:,[1 2 3]);F(:,[1 3 4])]; mesh=prepareTankMesh(P,T);
 xyz=[.5 .5 .25 .5 .5 .75;.2 .5 .5 .8 .5 .5];
 r=calibrateTank(mesh,xyz,[1;2],0,0,5); c=r.curves(1);
-assert(r.completedPairs==1 && ~r.cancelled && r.version==3);
+assert(r.completedPairs==1 && ~r.cancelled && r.version==4);
 assert(max(abs(c.volume-c.h))<1e-12);
 assert(max(abs(c.wetFraction(:,1)-[0;0;.5;1;1]))<1e-12);
 assert(isequal(c.wetFraction(:,2),[0;0;1;1;1]));
@@ -16,11 +16,15 @@ assert(isinf(c.sensitivityLeft(3,2)) && c.sensitivityLeft(3,2)>0);
 assert(c.sensitivityRight(3,2)==0);
 assert(all(isnan(c.sensitivityLeft(1,:))) && all(isnan(c.sensitivityRight(end,:))));
 [columns,data]=calibrationTableData(c,r.capacity,r.sensorIDs);
-assert(numel(columns)==15 && isequal(size(data),[5 15]));
+assert(numel(columns)==18 && isequal(size(data),[5 18]));
 assert(data{1,4}==0 && data{end,4}==0);
 assert(strcmp(data{3,14},'+Inf (limit)'));
 assert(strcmp(data{1,9},'N/A: outside V range'));
 assert(abs(data{3,8}-1)<1e-12);
+assert(all(isnan(c.massCenter(1,:))));
+expected=[repmat([.5 .5],4,1),c.h(2:end)/2];
+assert(max(max(abs(c.massCenter(2:end,:)-expected)))<1e-12);
+assert(strcmp(data{1,16},'N/A: empty') && abs(data{3,18}-.25)<1e-12);
 % A vertical sensor spanning the whole cube: geometric area limit=1
 % even when the displayed mirror area is zero.
 z=calibrateTank(mesh,[.5 .5 0 .5 .5 1],1,0,0,3); q=z.curves(1);
@@ -55,6 +59,8 @@ for i=1:numel(r.curves)
  assert(all(ismember(xyz(:,1:3)*c.n,c.h)) && all(ismember(xyz(:,4:6)*c.n,c.h)));
  for j=2:numel(c.h)-1
   assert(abs(meshVolume(mesh,c.n,c.h(j))-c.volume(j))<1e-12);
+  g=meshMassCenter(mesh,c.n,c.h(j));
+  if c.volume(j)>0, assert(norm(g-c.massCenter(j,:).')<1e-12); end
   for k=1:2
    p=mirrorSegment(mesh,c.n,c.h(j),xyz(k,1:3),xyz(k,4:6));
    assert(abs(p.wetLength-c.wetLength(j,k))<1e-12);

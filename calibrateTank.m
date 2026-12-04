@@ -25,16 +25,18 @@ ns=numel(sensors); total=numel(alphaDeg)*numel(betaDeg);
 if total*(nLevels+2*ns)>200000 || total*(nLevels+2*ns)*ns>2000000
     error('calibrateTank:Size','Too many samples for prototype. Reduce angles, levels or sensors.');
 end
-result=struct('version',3,'capacity',mesh.capacity,'vertices',mesh.P,'faces',mesh.T, ...
+result=struct('version',4,'capacity',mesh.capacity,'vertices',mesh.P,'faces',mesh.T, ...
     'sensorXYZ',xyz,'sensorIDs',ids,'alphaDeg',alphaDeg,'betaDeg',betaDeg, ...
     'nLevels',nLevels,'totalPairs',total,'completedPairs',0,'sampleCount',0, ...
     'cancelled',false,'seconds',0);
 template=struct('alphaDeg',NaN,'betaDeg',NaN,'n',nan(3,1), ...
     'h',[],'volume',[],'area',[],'wetLength',[],'wetFraction',[], ...
     'sensitivity',[],'sensitivityLeft',[],'sensitivityRight',[], ...
-    'sensitivityState',[],'activeCount',[]);
+    'sensitivityState',[],'activeCount',[],'massCenter',[]);
 result.curves=repmat(template,0,1);
 timer=tic;
+fullCenter=meshMassCenter(mesh,[0;0;1],max(mesh.P(:,3))+mesh.scale);
+if any(~isfinite(fullCenter)), error('calibrateTank:MassCenter','Invalid full-tank centroid.'); end
 for ia=1:numel(alphaDeg)
  for ib=1:numel(betaDeg)
     aa=alphaDeg(ia)*pi/180; bb=betaDeg(ib)*pi/180;
@@ -45,18 +47,18 @@ for ia=1:numel(alphaDeg)
     extra=min(hi,max(lo,ends(:)));
     hh=unique([linspace(lo,hi,nLevels).';extra]);
     count=numel(hh); vol=nan(count,1); area=nan(count,1);
-    wet=nan(count,ns); frac=wet;
+    wet=nan(count,ns); frac=wet; G=nan(count,3);
     for j=1:count
         if ~progress(result.completedPairs+(j-1)/count,total)
             result.cancelled=true; result.seconds=toc(timer); return;
         end
         h=hh(j);
         if j==1
-            V=0; A=0; state='empty';
+            V=0; A=0; state='empty'; g=nan(3,1);
         elseif j==count
-            V=mesh.capacity; A=0; state='full';
+            V=mesh.capacity; A=0; state='full'; g=fullCenter;
         else
-            [~,A,V]=meshGeometry(mesh,n,h,'both');
+            [~,A,V,~,g]=meshGeometry(mesh,n,h,'both');
             state='plane';
             if ~isfinite(V)||~isfinite(A)
                 error('calibrateTank:Geometry','Nonfinite geometry at alpha=%g beta=%g h=%g.',alphaDeg(ia),betaDeg(ib),h);
@@ -73,6 +75,11 @@ for ia=1:numel(alphaDeg)
             A=max(0,A);
             V=max(vol(j-1),min(mesh.capacity,max(0,V)));
         end
+        if V==0, g=nan(3,1);
+        elseif V==mesh.capacity, g=fullCenter;
+        elseif any(~isfinite(g)), error('calibrateTank:MassCenter','Nonfinite center at alpha=%g beta=%g h=%g.',alphaDeg(ia),betaDeg(ib),h);
+        end
+        G(j,:)=g(:).';
         vol(j)=V; area(j)=A;
         r=readTankSensors(sensors,n,h,state);
         wet(j,:)=[r.wetLength]; frac(j,:)=[r.wetFraction];
@@ -92,7 +99,7 @@ for ia=1:numel(alphaDeg)
     c=template; c.alphaDeg=alphaDeg(ia); c.betaDeg=betaDeg(ib); c.n=n;
     c.h=hh; c.volume=vol; c.area=area; c.wetLength=wet; c.wetFraction=frac;
     c.sensitivity=K; c.sensitivityLeft=KL; c.sensitivityRight=KR;
-    c.sensitivityState=Kstate; c.activeCount=active;
+    c.sensitivityState=Kstate; c.activeCount=active; c.massCenter=G;
     result.curves(end+1,1)=c;
     result.completedPairs=result.completedPairs+1; result.sampleCount=result.sampleCount+count;
  end

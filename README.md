@@ -14,6 +14,7 @@ test_tankSensors                               % sensor validation and readouts
 test_calibrateTank                             % calibration, cancellation and CSV
 test_drawTankSensors                           % hidden graphics cleanup regression
 test_tankProject                               % project persistence round trip
+test_prepareParallelSensors                    % common-direction batch entry
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -157,7 +158,12 @@ creates an incomplete row; fill in all six cells. Select a row before Delete
 selected. Add examples tries three vertical segments at 20%, 50%, 80% of the
 bounding-box length and spanning 25–75% of its height; only valid segments
 are added. Some complex tanks may admit none. Existing identical examples
-are not duplicated. Sensor IDs remain stable until the demo is closed.
+are not duplicated. Add parallel sensors accepts a common direction (normalized),
+start coordinates one x y z row per sensor, and one shared length or one per
+row. All inputs are in metres except direction; use a decimal point. The batch
+is validated atomically, then stored as ordinary endpoint segments with stable
+IDs. Arbitrary individual endpoints remain editable. Collinear starts are
+allowed but not required. No dragging or persistent group constraint.
 
 The geometry column reports validity. An invalid, zero-length or incomplete
 sensor has no readings and is not drawn. On STL import the existing coordinates
@@ -224,7 +230,12 @@ Vertex coincidences use a coordinate-scaled roundoff tolerance.
 The primary sensitivity is the right limit, except at full volume where
 the left limit is used. The MAT fields sensitivityLeft and sensitivityRight
 store both; NaN is reserved for a nonexistent side outside [0,capacity].
-The table labels absent sides N/A and infinite limits +/-Inf. The plot offers
+The table labels absent sides N/A and infinite limits +/-Inf. Calibration
+version 4 also stores massCenter (Gx, Gy, Gz in tank coordinates) at every
+sample. Empty fill has no center; full fill uses the volume centroid. The
+coordinate and spatial trajectory plots, table, MAT/project and CSV share
+these values. The center is computed in the existing geometry pass.
+The plot offers
 both sides separately; infinite values are omitted from finite plot axes.
 Active count counts finite positive primary sensitivities, not a proof of
 inverse identifiability. Geometry and sensor edits mark existing results as a previous
@@ -258,7 +269,7 @@ A self-contained version-1 project MAT file includes:
 - sensor coordinates, stable IDs, next ID and incomplete sensor drafts;
 - angles, actual volume, solver selection, drift diagnostics and sensor visibility;
 - selected tab, history selector and 3D viewing angles;
-- calibration input settings, selected curve/metric and the full version-3
+- calibration input settings, selected curve/metric and the full version-4
   calibration snapshot, including stopped runs and stale results.
 
 Open validates the project and rebuilds the prepared mesh and sensor validity
@@ -273,14 +284,23 @@ save explicitly before closing or opening another project.
 
 Only open trusted MAT files. Project files contain a variable named project
 and are distinct from the existing calibration-only MAT export. Unsupported
-versions and invalid files are rejected; there is no migration of old
-calibration-only files. You can also launch directly:
+versions and invalid files are rejected. Embedded version-3 calibration
+snapshots are upgraded by evaluating only the missing mass-center values at
+saved plane levels, keeping their sensor data; old calibration-only exports
+are not project files. You can also launch directly:
 
 ```matlab
 demo_waterMirror('tank_project.mat')
 [p,mesh,sensors] = loadTankProject('tank_project.mat');
 saveTankProject('copy.mat',p);
 ```
+
+## Interface development priorities
+
+Prioritize workspace layout, mass-center calibration, common-direction batch
+sensor entry, selection synchronization, plot-to-model navigation and unsaved
+change tracking. Dragging sensor endpoints and recent projects are excluded
+from the current plan. Analysis views and units may follow.
 
 ## Verification
 

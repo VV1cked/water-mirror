@@ -15,6 +15,13 @@ name=[tempname '.mat']; cleanup=onCleanup(@()remove(name)); %#ok<NASGU>
 saveTankProject(name,project);
 [p,q,s]=loadTankProject(name);
 assert(isequaln(project,p)&&isequal(m.P,q.P)&&isequal(m.T,q.T)&&s.valid);
+% Old version-3 calibration projects are upgraded without rerunning sensor calibration.
+old=project; old.calibration.result.version=3;
+old.calibration.result.curves=rmfield(old.calibration.result.curves,'massCenter');
+p=validateTankProject(old);
+assert(p.calibration.result.version==4);
+assert(isequaln(p.calibration.result.curves(1).massCenter,cal.curves(1).massCenter) || ...
+    max(max(abs(p.calibration.result.curves(1).massCenter(2:end,:)-cal.curves(1).massCenter(2:end,:))))<1e-12);
 % Save incomplete sensor drafts and preserve a stale calibration snapshot.
 project.sensorXYZ=[xyz;NaN 0 0 0 0 1];
 project.sensorIDs=[4;9];

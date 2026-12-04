@@ -13,6 +13,10 @@ for k=1:ns
         formatLimit(c.sensitivity(:,k)),formatLimit(c.sensitivityLeft(:,k)), ...
         formatLimit(c.sensitivityRight(:,k))]; %#ok<AGROW>
 end
+columns=[columns,{'Gx, m','Gy, m','Gz, m'}];
+G=num2cell(c.massCenter);
+for j=find(c.volume==0).', G(j,:)={'N/A: empty','N/A: empty','N/A: empty'}; end
+data=[data,G];
 end
 function values=formatLimit(x)
 values=num2cell(x);

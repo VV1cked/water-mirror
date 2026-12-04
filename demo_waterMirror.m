@@ -65,7 +65,11 @@ uicontrol(sensorPage,'Style','pushbutton','Units','normalized','Position',[.505 
  'String','Add examples','Callback',@addExamples);
 showSensors=uicontrol(sensorPage,'Style','checkbox','Units','normalized','Position',[.75 .89 .23 .05], ...
  'String','Show in 3D','Value',1,'Callback',@toggleSensors);
-sensorTable=uitable(sensorPage,'Units','normalized','Position',[.025 .60 .95 .28], ...
+uicontrol(sensorPage,'Style','pushbutton','Units','normalized','Position',[.025 .83 .40 .05], ...
+ 'String','Add parallel sensors...','Callback',@addParallel);
+uicontrol(sensorPage,'Style','text','Units','normalized','Position',[.44 .83 .54 .05], ...
+ 'String','Common direction + starts + lengths','HorizontalAlignment','left');
+sensorTable=uitable(sensorPage,'Units','normalized','Position',[.025 .60 .95 .22], ...
  'ColumnName',{'ID','x0','y0','z0','x1','y1','z1','Geometry'}, ...
  'ColumnEditable',[false true(1,6) false], ...
  'ColumnWidth',{40 65 65 65 65 65 65 120},'RowName',[], ...
@@ -338,6 +342,40 @@ function addExamples(~,~)
   set(sensorInfo,'String','No new valid example segments. Use Add sensor and edit coordinates.');
  end
 end
+function addParallel(~,~)
+ if busy, return; end
+ lo=min(mesh.P,[],1); hi=max(mesh.P,[],1); d=hi-lo;
+ initial=[lo+d.*[.2 .5 .25];lo+d.*[.5 .5 .25];lo+d.*[.8 .5 .25]];
+ direction=[0 0 1]; lengths=.5*d(3);
+ if ~isempty(selectedSensor)&&selectedSensor<=numel(sensors)&&sensors(selectedSensor).valid
+  s=sensors(selectedSensor); initial=s.p0.'; direction=(s.p1-s.p0).'/s.length; lengths=s.length;
+ end
+ answer=inputdlg({'Common direction dx dy dz (normalized automatically)', ...
+  'Start points x y z, one row per sensor (m); separate values by spaces', ...
+  'Length (m): one common value or one per start point'}, ...
+  'Add parallel sensors',[1 65;5 65;2 65], ...
+  {num2str(direction,17),strtrim(sprintf('%.17g %.17g %.17g\n',initial.')),num2str(lengths,17)});
+ if isempty(answer), return; end
+ try
+  dir=parseNumbers(answer{1});
+  rows=regexp(strtrim(dialogText(answer{2})),'[\r\n;]+','split');
+  rows=rows(~cellfun(@(x)isempty(strtrim(x)),rows));
+  starts=zeros(numel(rows),3);
+  for k=1:numel(rows)
+   q=parseNumbers(rows{k});
+   if numel(q)~=3, error('Start row %d must contain exactly three coordinates.',k); end
+   starts(k,:)=q;
+  end
+  [xyz,prepared]=prepareParallelSensors(mesh,dir,starts,parseNumbers(answer{3}));
+ catch err
+  errordlg(err.message,'Parallel sensors'); return;
+ end
+ count=size(xyz,1);
+ sensorXYZ=[sensorXYZ;xyz]; sensorIDs=[sensorIDs;(nextID:nextID+count-1).'];
+ sensors=[sensors(:);prepared(:)]; nextID=nextID+count;
+ selectedSensor=numel(sensorIDs);
+ syncSensorTable(); calibrationChanged(); refreshSensors();
+end
 function addSensor(~,~)
  if busy, return; end
  sensorXYZ(end+1,:)=nan(1,6); sensorIDs(end+1,1)=nextID; nextID=nextID+1;
@@ -408,6 +446,18 @@ function showHistory(~,~)
   ylabel(plotAx,'|dV|, m^3'); xlabel(plotAx,'Geometry evaluation');
  end
  grid(plotAx,'on');
+end
+end
+function str=dialogText(str)
+if ischar(str)&&size(str,1)>1, str=cellstr(str); end
+if iscell(str), str=sprintf('%s\n',str{:}); end
+end
+function values=parseNumbers(str)
+% Strict numeric tokens; no eval or str2num. Decimal point, not comma.
+tokens=regexp(strtrim(dialogText(str)),'[\s,;]+','split');
+values=str2double(tokens);
+if isempty(values)||any(~isfinite(values))||~isreal(values)
+ error('Enter finite real numbers separated by spaces. Use a decimal point.');
 end
 end
 function value=number(x)

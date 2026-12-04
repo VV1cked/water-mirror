@@ -30,7 +30,7 @@ validateattributes(c.ranges,{'numeric'},{'real','size',[2 3]});
 if any(isinf(c.ranges(:)))||~ischar(c.levelsText)||size(c.levelsText,1)>1
     error('Invalid calibration settings.');
 end
-checkInteger(c.metric,1,7); checkInteger(c.stale,0,1);
+checkInteger(c.metric,1,9); checkInteger(c.stale,0,1);
 if isempty(c.result)
     checkInteger(c.pair,1,1); c.result=[]; c.stale=false;
 else
@@ -50,7 +50,8 @@ function r=validateCalibration(r)
 required(r,{'version','capacity','vertices','faces','sensorXYZ','sensorIDs', ...
     'alphaDeg','betaDeg','nLevels','totalPairs','completedPairs','sampleCount', ...
     'cancelled','seconds','curves'});
-if ~isequal(r.version,3), error('Unsupported embedded calibration version.'); end
+if ~isequal(r.version,3)&&~isequal(r.version,4), error('Unsupported embedded calibration version.'); end
+legacy=isequal(r.version,3);
 m=prepareTankMesh(r.vertices,r.faces);
 validateattributes(r.capacity,{'numeric'},{'real','finite','scalar','positive'});
 if abs(r.capacity-m.capacity)>4*eps(m.capacity), error('Calibration capacity mismatch.'); end
@@ -70,6 +71,10 @@ checkInteger(r.sampleCount,0,200000);
 validateattributes(r.seconds,{'numeric'},{'real','finite','scalar','nonnegative'});
 if ~isstruct(r.curves)||numel(r.curves)~=r.completedPairs, error('Invalid curve count.'); end
 total=0;
+if legacy
+    fullCenter=meshMassCenter(m,[0;0;1],max(m.P(:,3))+m.scale);
+    if isempty(r.curves), r.curves=addEmptyMassCenterField(r.curves); end
+end
 for i=1:numel(r.curves)
     c=r.curves(i);
     required(c,{'alphaDeg','betaDeg','n','h','volume','area','wetLength','wetFraction', ...
@@ -110,9 +115,30 @@ for i=1:numel(r.curves)
             ~isequal(c.activeCount,sum(isfinite(expected)&expected>0,2))
         error('Invalid primary sensitivity metadata.');
     end
+    if legacy
+        G=nan(k,3);
+        for j=find(c.volume>0).'
+            if c.volume(j)==r.capacity, g=fullCenter;
+            else, g=meshMassCenter(m,c.n,c.h(j)); end
+            G(j,:)=g(:).';
+        end
+        r.curves(i).massCenter=G; c.massCenter=G;
+    end
+    required(c,{'massCenter'});
+    validateattributes(c.massCenter,{'numeric'},{'real','size',[k 3]});
+    if any(any(~isnan(c.massCenter(c.volume==0,:))))|| ...
+            any(any(~isfinite(c.massCenter(c.volume>0,:))))
+        error('Invalid calibration mass center.');
+    end
     total=total+k;
 end
 if total~=r.sampleCount||total*ns>2000000, error('Invalid calibration sample count.'); end
+r.version=4;
+end
+function curves=addEmptyMassCenterField(curves)
+% Add schema even for an empty struct array without creating a curve.
+fields=fieldnames(curves); fields{end+1}='massCenter';
+values=cell(numel(fields),1); curves=repmat(cell2struct(values,fields,1),0,1);
 end
 function ids=checkIDs(ids,count)
 if ~isnumeric(ids)||~isreal(ids)||numel(ids)~=count|| ...

@@ -23,7 +23,7 @@ info=uicontrol(page,'Style','text','Units','normalized','Position',[.025 .65 .95
 pair=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.025 .595 .55 .045], ...
  'String',{'No data'},'Enable','off','Callback',@refresh);
 metric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.59 .595 .385 .045], ...
- 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right'},'Callback',@refresh);
+ 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory'},'Callback',@refresh);
 plotAx=axes('Parent',page,'Units','normalized','Position',[.13 .325 .80 .23]);
 grid(plotAx,'on');
 tableView=uitable(page,'Units','normalized','Position',[.025 .02 .95 .25], ...
@@ -152,7 +152,8 @@ function refresh(~,~)
  if isempty(result)||result.completedPairs==0||~ishandle(page), return; end
  c=result.curves(get(pair,'Value')); ids=result.sensorIDs; ns=numel(ids);
  legend(plotAx,'off'); cla(plotAx); hold(plotAx,'on');
- set(plotAx,'XLimMode','auto','YLimMode','auto');
+ set(plotAx,'XLimMode','auto','YLimMode','auto','ZLimMode','auto');
+ axis(plotAx,'normal'); view(plotAx,2); zlabel(plotAx,'');
  x=100*c.volume/result.capacity; m=get(metric,'Value');
  if m==1
     y=100*c.wetFraction; ylabel(plotAx,'Wet, %');
@@ -166,11 +167,23 @@ function refresh(~,~)
     y=c.sensitivityLeft; ylabel(plotAx,'Left dL/dV, m/m^3');
  elseif m==7
     y=c.sensitivityRight; ylabel(plotAx,'Right dL/dV, m/m^3');
+ elseif m==8
+    y=c.massCenter; ylabel(plotAx,'Mass center, m');
+ elseif m==9
+    y=c.massCenter;
  else
     y=c.activeCount; ylabel(plotAx,'Active sensors');
  end
  % Samples, not a fitted model. Lines only guide the eye.
- if any(m==[1 2 4 6 7])
+ if m==8
+    plot(plotAx,x,y,'.-'); legend(plotAx,{'Gx','Gy','Gz'},'Location','best');
+ elseif m==9
+    patch('Parent',plotAx,'Vertices',result.vertices,'Faces',result.faces, ...
+        'FaceColor',[.7 .7 .7],'FaceAlpha',.08,'EdgeColor','none');
+    plot3(plotAx,y(:,1),y(:,2),y(:,3),'.-','LineWidth',1.5);
+    xlabel(plotAx,'Gx, m'); ylabel(plotAx,'Gy, m'); zlabel(plotAx,'Gz, m');
+    axis(plotAx,'equal'); view(plotAx,3);
+ elseif any(m==[1 2 4 6 7])
     % Infinite limits remain in the table/export, not on finite axes.
     y(isinf(y))=NaN;
     plot(plotAx,x,y,'.-'); names=arrayfun(@(k)sprintf('S%d',k),ids,'UniformOutput',false);
@@ -178,7 +191,8 @@ function refresh(~,~)
  else
     plot(plotAx,x,y,'.-');
  end
- xlabel(plotAx,'Tank fill, %'); xlim(plotAx,[0 100]); grid(plotAx,'on');
+ if m~=9, xlabel(plotAx,'Tank fill, %'); xlim(plotAx,[0 100]); end
+ grid(plotAx,'on');
  if m==1, ylim(plotAx,[0 100]); end
  title(plotAx,sprintf('alpha=%+.4g, beta=%+.4g deg',c.alphaDeg,c.betaDeg));
  hold(plotAx,'off');
