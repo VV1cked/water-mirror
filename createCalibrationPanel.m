@@ -3,7 +3,7 @@ function [markChanged,projectIO] = createCalibrationPanel(page,getSnapshot,showM
 % getSnapshot returns the current mesh, sensor coordinates and IDs.
 if nargin<3, showModel=[]; end
 if nargin<4, onChanged=@()[]; end
-result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[]; unitMode=1; u=tankDisplayUnits(unitMode); plotGrid=[]; preferredComponent=1;
+result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[]; unitMode=1; u=tankDisplayUnits(unitMode); plotGrid=[]; preferredComponent=0;
 settings=uipanel('Parent',page,'Title','Calibration settings','Units','normalized','Position',[.015 .02 .27 .96]);
 uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .91 .92 .07], ...
  'String','Angles (deg) and mirror sampling','HorizontalAlignment','left');
@@ -21,23 +21,33 @@ matButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position
  'String','Save MAT','Enable','off','Callback',@saveMat);
 csvButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.51 .40 .45 .065], ...
  'String','Save CSV','Enable','off','Callback',@saveCsv);
-info=uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .21 .92 .17], ...
+info=uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .04 .92 .33], ...
  'String','Set angles and run. All sensors must be valid.','HorizontalAlignment','left');
-pair=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.31 .92 .34 .055], ...
- 'String',{'No data'},'Enable','off','Callback',@pairChanged,'TooltipString','Fixed angle(s) from selected pair');
-uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .185 .92 .025], ...
- 'String','Fixed fill, %','HorizontalAlignment','left');
-angleFill=uicontrol(settings,'Style','edit','Units','normalized','Position',[.04 .13 .43 .055], ...
- 'String','50','TooltipString','Target fill, %','Callback',@angularInputChanged);
-angleRun=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.49 .13 .47 .055], ...
- 'String','Build plot','Enable','off','Callback',@evaluateAngles,'Tag','CalibrationBuildPlot');
-angleMetric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.64 .86 .34 .05], ...
- 'String',{'Component'},'Callback',@componentChanged,'Tag','CalibrationComponent');
-metric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.67 .92 .31 .055], ...
+plotSettings=uipanel('Parent',page,'Title','Plot settings','Units','normalized', ...
+ 'Position',[.31 .81 .67 .18],'Tag','CalibrationPlotSettings');
+uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.02 .78 .20 .17], ...
+ 'String','Axes','HorizontalAlignment','left');
+uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.25 .78 .41 .17], ...
+ 'String','Characteristic','HorizontalAlignment','left');
+uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.69 .78 .29 .17], ...
+ 'String','Series','HorizontalAlignment','left');
+axesMode=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.02 .54 .21 .23], ...
+ 'String',{'V','Alpha','Beta','V - Alpha','V - Beta','Alpha - Beta'},'Callback',@axesChanged,'Tag','CalibrationPlotAxes');
+metric=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.25 .54 .42 .23], ...
  'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory','Blind zones (intervals)','Blind fraction by angles','Mass center displacement','Mass center distance','Mirror area, m^2'},'Callback',@metricChanged,'Tag','CalibrationMetric');
-axesMode=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.31 .86 .31 .05], ...
- 'String',{'V','Alpha','Beta','V - Alpha','V - Beta','Alpha - Beta'},'Callback',@axesChanged,'Tag','CalibrationPlotAxes','TooltipString','Plot axes: one variable or two-variable surface');
-plotAx=axes('Parent',page,'Units','normalized','Position',[.38 .49 .56 .31],'Tag','CalibrationAxes');
+angleMetric=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.69 .54 .29 .23], ...
+ 'String',{'All'},'Callback',@componentChanged,'Tag','CalibrationComponent');
+pairLabel=uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.02 .31 .46 .18], ...
+ 'String','Fixed angles (alpha, beta)','HorizontalAlignment','left');
+uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.51 .31 .21 .18], ...
+ 'String','Fixed fill, %','HorizontalAlignment','left');
+pair=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.02 .06 .47 .23], ...
+ 'String',{'No data'},'Enable','off','Callback',@pairChanged,'Tag','CalibrationFixedAngles');
+angleFill=uicontrol(plotSettings,'Style','edit','Units','normalized','Position',[.51 .06 .20 .23], ...
+ 'String','50','TooltipString','Target fill, %','Callback',@angularInputChanged,'Tag','CalibrationFixedFill');
+angleRun=uicontrol(plotSettings,'Style','pushbutton','Units','normalized','Position',[.73 .06 .25 .23], ...
+ 'String','Build plot','Enable','off','Callback',@evaluateAngles,'Tag','CalibrationBuildPlot');
+plotAx=axes('Parent',page,'Units','normalized','Position',[.38 .49 .56 .29],'Tag','CalibrationAxes');
 grid(plotAx,'on');
 tableView=uitable(page,'Units','normalized','Position',[.31 .025 .67 .27], ...
  'RowName',[],'Data',cell(0,0),'ColumnEditable',false,'CellSelectionCallback',@selectRow,'Tag','CalibrationResults');
@@ -70,12 +80,12 @@ function pairChanged(~,~)
  refresh([],[]);
 end
 function metricChanged(~,~)
- preferredComponent=1;
+ preferredComponent=0;
  if any(get(metric,'Value')==[9 10 11]), set(axesMode,'Value',1); end
  refresh([],[]);
 end
 function componentChanged(~,~)
- preferredComponent=get(angleMetric,'Value'); refresh([],[]);
+ preferredComponent=get(angleMetric,'Value')-1; refresh([],[]);
 end
 function updatePlotControls()
  m=get(metric,'Value'); mode=get(axesMode,'Value');
@@ -83,8 +93,26 @@ function updatePlotControls()
  set(axesMode,'Enable',onOff(scalar&&~running));
  set(angleFill,'Enable',onOff(scalar&&any(mode==[2 3 6])&&~running));
  set(angleRun,'Enable',onOff(scalar&&mode>1&&hasData&&~running));
- set(angleMetric,'Enable',onOff(scalar&&mode>1&&hasData&&~isempty(plotGrid)&&~running));
- set(pair,'Enable',onOff(hasData&&mode~=6&&~running));
+ set(pair,'Enable',onOff(hasData&&mode~=6&&m~=11&&~running));
+ if mode==2||mode==4, set(pairLabel,'String','Fixed beta (from angle pair)');
+ elseif mode==3||mode==5, set(pairLabel,'String','Fixed alpha (from angle pair)');
+ elseif mode==6||m==11, set(pairLabel,'String','No fixed angles');
+ else, set(pairLabel,'String','Fixed angles (alpha, beta)'); end
+ names={};
+ if hasData&&any(m==[1 2 4 6 7])
+    names=arrayfun(@(k)sprintf('S%d',k),result.sensorIDs(:).','UniformOutput',false);
+ elseif hasData&&m==8
+    names={'Gx','Gy','Gz'};
+ elseif hasData&&m==12
+    names={'dGx','dGy','dGz'};
+ end
+ if isempty(names)
+    set(angleMetric,'Value',1,'String',{'All'},'Enable','off');
+ else
+    if preferredComponent>numel(names), preferredComponent=0; end
+    set(angleMetric,'Value',1,'String',[{'All'},names]);
+    set(angleMetric,'Value',preferredComponent+1,'Enable',onOff(~running));
+ end
 end
 function s=onOff(tf)
  if tf, s='on'; else, s='off'; end
@@ -152,8 +180,8 @@ function restoreState(state)
  if isfield(state,'fixedFillText'), set(angleFill,'String',state.fixedFillText); else, set(angleFill,'String','50'); end
  % The component list is regenerated when a grid exists. Keep its saved
  % index independently until then; clamp against the available components.
- set(angleMetric,'Value',1,'String',{'Component'});
- if isfield(state,'plotComponent'), preferredComponent=state.plotComponent; else, preferredComponent=1; end
+ set(angleMetric,'Value',1,'String',{'All'});
+ if isfield(state,'plotComponent'), preferredComponent=state.plotComponent; else, preferredComponent=0; end
  set(metric,'Value',code);
  set(pair,'Value',1); set(tableView,'Data',cell(0,0),'ColumnName',{});
  colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx); grid(plotAx,'on');
@@ -340,7 +368,7 @@ function refresh(~,~)
  c=result.curves(get(pair,'Value')); ids=result.sensorIDs; ns=numel(ids);
  colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx); hold(plotAx,'on');
  set(plotAx,'XLimMode','auto','YLimMode','auto','ZLimMode','auto','CLimMode','auto', ...
-    'Position',[.38 .49 .56 .31]);
+    'Position',[.38 .49 .56 .29]);
  axis(plotAx,'normal'); view(plotAx,2); xlabel(plotAx,''); ylabel(plotAx,''); zlabel(plotAx,'');
  x=100*c.volume/result.capacity; m=get(metric,'Value');
  if get(axesMode,'Value')>1
@@ -349,50 +377,18 @@ function refresh(~,~)
  if m==10||m==11
     showCoverage(m); hold(plotAx,'off'); return;
  end
- if m==1
-    y=100*c.wetFraction; ylabel(plotAx,'Wet, %');
- elseif m==2
-    y=c.wetLength*u.length; ylabel(plotAx,['Wet length, ' u.lengthName]);
- elseif m==3
-    y=c.h*u.length; ylabel(plotAx,['h, ' u.lengthName]);
- elseif m==4
-    y=c.sensitivity*u.sensitivity; ylabel(plotAx,['dL/dV, ' u.sensitivityName]);
- elseif m==6
-    y=c.sensitivityLeft*u.sensitivity; ylabel(plotAx,['Left dL/dV, ' u.sensitivityName]);
- elseif m==7
-    y=c.sensitivityRight*u.sensitivity; ylabel(plotAx,['Right dL/dV, ' u.sensitivityName]);
- elseif m==14
-    y=c.area*u.area; ylabel(plotAx,['Mirror area, ' u.areaName]);
- elseif m==8
-    y=c.massCenter*u.length; ylabel(plotAx,['Mass center, ' u.lengthName]);
- elseif m==9
+ if m==9
     y=c.massCenter*u.length;
- elseif m==12||m==13
-    motion=tankMassCenterMotion(c);
-    if m==12, y=motion.delta*u.length; ylabel(plotAx,['G - G(full), ' u.lengthName]);
-    else, y=motion.distance*u.length; ylabel(plotAx,['Distance from G(full), ' u.lengthName]); end
- else
-    y=c.activeCount; ylabel(plotAx,'Active sensors');
- end
- % Samples, not a fitted model. Lines only guide the eye.
- if m==8||m==12
-    lines=plot(plotAx,x,y,'.-');
-    if m==8, legend(plotAx,{'Gx','Gy','Gz'},'Location','best');
-    else, legend(plotAx,{'dGx','dGy','dGz'},'Location','best'); end
-    set(lines,'ButtonDownFcn',@pickSample);
- elseif m==9
     patch('Parent',plotAx,'Vertices',result.vertices*u.length,'Faces',result.faces, ...
         'FaceColor',[.7 .7 .7],'FaceAlpha',.08,'EdgeColor','none');
     plot3(plotAx,y(:,1),y(:,2),y(:,3),'.-','LineWidth',1.5);
     xlabel(plotAx,['Gx, ' u.lengthName]); ylabel(plotAx,['Gy, ' u.lengthName]); zlabel(plotAx,['Gz, ' u.lengthName]);
     axis(plotAx,'equal'); view(plotAx,3);
- elseif any(m==[1 2 4 6 7])
-    % Infinite limits remain in the table/export, not on finite axes.
-    y(isinf(y))=NaN;
-    lines=plot(plotAx,x,y,'.-'); set(lines,'ButtonDownFcn',@pickSample); names=arrayfun(@(k)sprintf('S%d',k),ids,'UniformOutput',false);
-    legend(plotAx,names,'Location','best');
  else
-    lines=plot(plotAx,x,y,'.-'); set(lines,'ButtonDownFcn',@pickSample);
+    q=c; q.valid=true(size(c.volume)); q.fullCenter=c.massCenter(end,:);
+    [z,names,label]=tankCalibrationPlotValues(q,m,ids,unitMode);
+    drawSeries(x,[],z,names,label,false,@pickSample);
+    if m==12||m==13, motion=tankMassCenterMotion(c); end
  end
  if m~=9, xlabel(plotAx,'Tank fill, %'); xlim(plotAx,[0 100]); end
  grid(plotAx,'on');
@@ -422,9 +418,6 @@ function showGrid(m)
     set(selectionInfo,'String','No plot grid calculated.'); return;
  end
  [z,names,label]=tankCalibrationPlotValues(q,m,result.sensorIDs,unitMode);
- set(angleMetric,'Value',1,'String',names);
- choice=min(preferredComponent,numel(names)); set(angleMetric,'Value',choice); preferredComponent=choice;
- v=z(:,choice); vv=v; vv(~isfinite(vv))=NaN;
  X=q.x; Y=q.y;
  switch mode
     case 2, xl='Alpha, deg'; yl=''; fixed=sprintf('fill %.5g%% | beta %g deg',100*q.fill,result.curves(q.pair).betaDeg);
@@ -433,30 +426,65 @@ function showGrid(m)
     case 5, X=100*X; xl='Tank fill, %'; yl='Beta, deg'; fixed=sprintf('alpha %g deg',result.curves(q.pair).alphaDeg);
     case 6, xl='Alpha, deg'; yl='Beta, deg'; fixed=sprintf('fill %.5g%%',100*q.fill);
  end
- if mode<=3
-    plot(plotAx,X(:),vv,'.-','LineWidth',1.5); ylabel(plotAx,label); view(plotAx,2);
- else
-    Z=reshape(vv,size(X));
-    if size(X,1)>1&&size(X,2)>1
-        surf(plotAx,X,Y,Z,'FaceColor','flat','EdgeColor',[.3 .3 .3]);
-    end
-    % Show valid samples even if all neighbouring faces are missing.
-    good=isfinite(Z);
-    if any(good(:)), scatter3(plotAx,X(good),Y(good),Z(good),18,Z(good),'filled'); end
-    ylabel(plotAx,yl); zlabel(plotAx,label); view(plotAx,3);
-    if any(good(:)), colorbar(plotAx); end
+ drawSeries(X,Y,z,names,label,mode>=4,[]);
+ if mode>=4, ylabel(plotAx,yl); end
+ if m==1
+    if mode>=4, zlim(plotAx,[0 100]); else, ylim(plotAx,[0 100]); end
  end
  xlabel(plotAx,xl); grid(plotAx,'on');
- title(plotAx,sprintf('%s | %s',names{choice},fixed),'Interpreter','none');
- columns={'Alpha, deg','Beta, deg',['V, ' u.volumeName],'Fill, %',[names{choice} ' | ' label],'Status'};
- data=num2cell([q.alpha(:),q.beta(:),q.volume(:)*u.volume,100*q.volume(:)/q.capacity,v]);
- for j=1:numel(v)
-    if isnan(v(j)), data{j,5}='N/A';
-    elseif isinf(v(j)), if v(j)>0, data{j,5}='+Inf (limit)'; else, data{j,5}='-Inf (limit)'; end
+ title(plotAx,sprintf('%s | %s',label,fixed),'Interpreter','none');
+ % Keep every series in the table regardless of the visibility filter.
+ names=reshape(names,1,[]);
+ valueColumns=cellfun(@(s)[s ' | ' label],names,'UniformOutput',false);
+ columns=[{'Alpha, deg','Beta, deg',['V, ' u.volumeName],'Fill, %'},valueColumns,{'Status'}];
+ data=num2cell([q.alpha(:),q.beta(:),q.volume(:)*u.volume,100*q.volume(:)/q.capacity,z]);
+ for j=1:size(z,1)
+    for k=1:size(z,2)
+        v=z(j,k);
+        if isnan(v), data{j,4+k}='N/A';
+        elseif isinf(v), if v>0, data{j,4+k}='+Inf (limit)'; else, data{j,4+k}='-Inf (limit)'; end
+        end
     end
  end
  set(tableView,'ColumnName',columns,'Data',[data,q.status]);
  set(selectionInfo,'String',sprintf('%d/%d valid samples | select a row to open Model',sum(q.valid(:)),numel(q.valid)));
+end
+function drawSeries(X,Y,z,names,label,isSurface,onPick)
+ % Common series selection and rendering for every scalar plot axis mode.
+ % Colors identify sensor/component, not magnitude. A fixed color per
+ % original column also survives filtering to a single series.
+ n=size(z,2); colors=lines(n); selected=1:n;
+ if preferredComponent>=1&&preferredComponent<=n, selected=preferredComponent; end
+ if n==1, selected=1; end
+ handles=cell(1,numel(selected));
+ for k=1:numel(selected)
+    j=selected(k); v=z(:,j); v(~isfinite(v))=NaN; color=colors(j,:);
+    if isSurface
+        Z=reshape(v,size(X)); good=isfinite(Z);
+        if size(X,1)>1&&size(X,2)>1
+            h=surf(plotAx,X,Y,Z,'FaceColor',color,'FaceAlpha',.55, ...
+                'EdgeColor',color,'EdgeAlpha',.35,'DisplayName',names{j},'Tag','CalibrationSeries');
+            % Retain isolated samples and missing-neighbour boundaries.
+            if any(good(:))
+                plot3(plotAx,X(good),Y(good),Z(good),'.','Color',color, ...
+                    'HandleVisibility','off','MarkerSize',8);
+            end
+        else
+            h=plot3(plotAx,X(:),Y(:),Z(:),'.-','Color',color, ...
+                'DisplayName',names{j},'Tag','CalibrationSeries');
+        end
+    else
+        h=plot(plotAx,X(:),v,'.-','Color',color,'LineWidth',1.5, ...
+            'DisplayName',names{j},'Tag','CalibrationSeries');
+        if ~isempty(onPick), set(h,'ButtonDownFcn',onPick); end
+    end
+    handles{k}=h;
+ end
+ if isSurface, zlabel(plotAx,label); view(plotAx,3);
+ else, ylabel(plotAx,label); view(plotAx,2); end
+ if n>1&&~isempty(handles)
+    legend(plotAx,[handles{:}],reshape(names(selected),1,[]),'Location','best');
+ end
 end
 function showCoverage(m)
  if isempty(coverage), coverage=tankCalibrationCoverage(result); end

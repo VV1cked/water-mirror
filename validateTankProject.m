@@ -34,7 +34,7 @@ if any(isinf(c.ranges(:)))||~ischar(c.levelsText)||size(c.levelsText,1)>1
 end
 checkInteger(c.metric,1,15); checkInteger(c.stale,0,1);
 if isfield(c,'plotAxes'), checkInteger(c.plotAxes,1,6); end
-if isfield(c,'plotComponent'), checkInteger(c.plotComponent,1,flintmax); end
+if isfield(c,'plotComponent'), checkInteger(c.plotComponent,0,flintmax); end
 if isfield(c,'fixedFillText')&&(~ischar(c.fixedFillText)||size(c.fixedFillText,1)>1)
     error('Invalid fixed fill text.');
 end

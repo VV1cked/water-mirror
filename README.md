@@ -398,7 +398,7 @@ display units alone does not mark the project dirty or rerun a solver.
 The Alpha - Beta plot evaluates every completed angle pair at one requested
 fill percentage using meshLevel on the saved calibration geometry (to the existing solver's
 volume tolerance), not interpolation of unequal volume grids. Select the fill percentage and
-Build plot; the characteristic and component selectors choose the displayed quantity.
+Build plot; the characteristic and Series selectors choose the displayed quantities.
 The surface and table show available angle pairs; missing or nonconvergent
 levels are reported, not silently approximated. Empty centroid coordinates
 are unavailable. Stop retains evaluated samples. A valid row opens Model
@@ -411,8 +411,12 @@ V uses the original calibrated volume samples for the selected pair.
 Alpha and Beta use the fixed fill percentage and the other angle from the
 selected pair. V-angle surfaces use the original number of levels on a
 common uniform fill grid, fixing the other angle. Alpha-Beta uses fixed
-fill. Press Build plot to compute the grid; then choose the characteristic
-and, for vector or sensor quantities, the component. Mesh level is solved
+fill. All plot controls are grouped above the axes in Plot settings.
+Press Build plot to compute the grid for non-volume-only axes. Choose the
+characteristic and Series: All (default) or one named sensor/component.
+The same selection applies to every axis mode. Curves and translucent
+surfaces use consistent series colors and a legend, and the table retains
+all data regardless of the visibility filter. Mesh level is solved
 directly at each requested volume to solver tolerance (or an exactly
 matching unique calibration sample is reused). No interpolation of sensor
 readings is performed. Surface facets only connect available adjacent
