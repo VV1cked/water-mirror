@@ -27,7 +27,7 @@ metric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.59 .
 plotAx=axes('Parent',page,'Units','normalized','Position',[.13 .325 .80 .23]);
 grid(plotAx,'on');
 tableView=uitable(page,'Units','normalized','Position',[.025 .02 .95 .25], ...
- 'RowName',[],'Data',cell(0,0));
+ 'RowName',[],'Data',cell(0,0),'ColumnEditable',false);
 markChanged=@invalidate;
 
 function invalidate()
@@ -141,17 +141,8 @@ function refresh(~,~)
  if m==1, ylim(plotAx,[0 100]); end
  title(plotAx,sprintf('alpha=%+.4g, beta=%+.4g deg',c.alphaDeg,c.betaDeg));
  hold(plotAx,'off');
- % Raw numerical data for the selected angle pair, regardless of metric.
- columns={'h, m','V, m^3','Fill, %','Area, m^2','Active'};
- for k=1:ns
-    columns{end+1}=sprintf('S%d wet %%',ids(k)); %#ok<AGROW>
-    columns{end+1}=sprintf('S%d wet m',ids(k)); %#ok<AGROW>
-    columns{end+1}=sprintf('S%d dL/dV',ids(k)); %#ok<AGROW>
- end
- data=[c.h,c.volume,x,c.area,c.activeCount];
- for k=1:ns
-    data=[data,100*c.wetFraction(:,k),c.wetLength(:,k),c.sensitivity(:,k)]; %#ok<AGROW>
- end
+ % Display explicit reasons instead of raw NaN for optional quantities.
+ [columns,data]=calibrationTableData(c,result.capacity,ids);
  set(tableView,'ColumnName',columns,'Data',data);
 end
 function saveMat(~,~)

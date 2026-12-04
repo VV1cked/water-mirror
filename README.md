@@ -211,8 +211,12 @@ percentage, wet length, h versus volume, sensitivity dL/dV and active sensor
 count; the table contains raw samples. Lines between sample markers are only
 visual guides, not an interpolation model (especially for parallel sensors,
 which may jump). Sensitivity is local, calculated as L/(A*abs(n dot (P1-P0)))
-for partially wetted sensors; zero in saturated intervals and NaN at
-transitions, zero-area sections or the empty/full states. Active count is
+for partially wetted sensors; zero in saturated intervals and mathematically
+undefined at transitions, zero-area sections or the empty/full states. The GUI
+shows explicit N/A reasons rather than NaN; the raw numeric MAT values retain
+NaN and the version-2 sensitivityState array records 0=defined, 1=empty/full,
+2=zero area, 3=sensor transition. Unexpected nonfinite volumes, readings or
+regular sensitivities abort calibration rather than hiding a failure. Active count is
 the number of finite positive sensitivities, not a proof of inverse
 identifiability. Geometry and sensor edits mark existing results as a previous
 snapshot; the interactive angle/volume sliders do not affect a calibration.
@@ -220,7 +224,9 @@ snapshot; the interactive angle/volume sliders do not affect a calibration.
 Save MAT stores the full result including the original mesh, sensor endpoints,
 IDs, angle ranges, data and cancellation state. Save CSV writes one row per
 angle/level/sensor, including sensor coordinates, actual volume, wet length,
-fraction, sensitivity and completion metadata. Only completed angle pairs
+fraction, sensitivity and completion metadata. Undefined area/sensitivity
+numeric fields are empty in CSV, with appended area_status and sensitivity_status
+columns. Zero remains a genuine numeric zero. Only completed angle pairs
 are exported. Data are session-local until exported. Limits: at most 200,000
 estimated levels and 2,000,000 estimated sensor readings per run.
 
