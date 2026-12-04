@@ -1,8 +1,9 @@
-function sol = waterMirror(section, h0, angles0, angles1, options)
+function sol = waterMirror(section, h0, angles0, angles1, options, attitudeAxes)
 % WATERMIRROR  Quasi-static liquid plane without a volume mesh.
 %   sol = waterMirror(section,h0,angles0,angles1,options)
 %   Plane: n.'*r = h; liquid is on the n.'*r <= h side.
-%   angles = [alpha; beta], radians. R = Ry(beta)*Rx(alpha).
+%   angles = [roll; pitch], radians. R = Ry(beta)*Rx(alpha) in the attitude frame.
+%   Optional sixth argument: signed roll/pitch axis codes (default [1;2]).
 %   [c,A] = section(n,h): area centroid (3-vector) and area of
 %   the plane section of the internal cavity. Include all wet sections
 %   sharing one equilibrium level; exclude holes.
@@ -15,6 +16,8 @@ function sol = waterMirror(section, h0, angles0, angles1, options)
     if nargin < 5 || isempty(options)
         options = odeset('RelTol',1e-8,'AbsTol',1e-9,'MaxStep',0.05);
     end
+    if nargin<6, attitudeAxes=[]; end
+    B=tankAttitudeFrame(attitudeAxes);
     angles0 = angles0(:);
     angles1 = angles1(:);
     validateattributes(angles0,{'numeric'},{'real','finite','numel',2});
@@ -31,7 +34,7 @@ function sol = waterMirror(section, h0, angles0, angles1, options)
     angles = bsxfun(@plus,t*delta.',angles0.');
     n = zeros(numel(t),3);
     for k=1:numel(t)
-        nk = planeNormal(angles(k,:));
+        nk = tankAttitudeNormal(angles(k,:),B);
         n(k,:) = nk.';
     end
     sol.t = t;
@@ -49,7 +52,7 @@ function sol = waterMirror(section, h0, angles0, angles1, options)
     function dh = rhs(tk,hk)
         rhsCalls = rhsCalls+1;
         a = angles0+tk*delta;
-        [nk, J] = planeNormal(a);
+        [nk, J] = tankAttitudeNormal(a,B);
         [c,A] = section(nk,hk);
         if ~isscalar(A) || ~isfinite(A) || A<=0 || ...
                 numel(c)~=3 || any(~isfinite(c(:)))
@@ -61,9 +64,3 @@ function sol = waterMirror(section, h0, angles0, angles1, options)
     end
 end
 
-function [n,J] = planeNormal(angles)
-    a=angles(1); b=angles(2);
-    sa=sin(a); ca=cos(a); sb=sin(b); cb=cos(b);
-    n = [-sb; cb*sa; cb*ca];
-    J = [0, -cb; cb*ca, -sb*sa; -cb*sa, -sb*ca];
-end

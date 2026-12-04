@@ -1,13 +1,15 @@
 function exportTankCalibrationCSV(result,filename)
 % Long CSV. Primary sensitivity is a one-sided limit; the additional
 % left/right columns preserve both sides, absent side blank, Inf explicit.
+if isfield(result,'attitudeAxes'), axes=result.attitudeAxes; else, axes=[1;2]; end
+[~,axes]=tankAttitudeFrame(axes);
 [fid,msg]=fopen(filename,'wt');
 if fid<0, error('exportTankCalibrationCSV:Open','Cannot open CSV: %s',msg); end
 cleanup=onCleanup(@()fclose(fid)); %#ok<NASGU>
 fprintf(fid,['alpha_deg,beta_deg,h_m,volume_m3,fill_pct,area_m2,sensor_id,' ...
     'x0_m,y0_m,z0_m,x1_m,y1_m,z1_m,wet_m,wet_pct,dL_dV,active_count,' ...
     'completed_pairs,total_pairs,cancelled,area_status,sensitivity_status,' ...
-    'dL_dV_left,dL_dV_right,Gx_m,Gy_m,Gz_m\n']);
+    'dL_dV_left,dL_dV_right,Gx_m,Gy_m,Gz_m,roll_axis,pitch_axis\n']);
 for i=1:numel(result.curves)
     c=result.curves(i);
     for j=1:numel(c.h)
@@ -27,10 +29,10 @@ for i=1:numel(result.curves)
             if c.volume(j)==0 || c.volume(j)==result.capacity
                 areaStatus='no free surface';
             end
-            fprintf(fid,'%s,%s,%s,%s,%s,%s,%s\n',areaStatus, ...
+            fprintf(fid,'%s,%s,%s,%s,%s,%s,%s,%d,%d\n',areaStatus, ...
                 calibrationSensitivityStatus(c.sensitivityState(j,k)), ...
                 limitField(c.sensitivityLeft(j,k)),limitField(c.sensitivityRight(j,k)), ...
-                limitField(c.massCenter(j,1)),limitField(c.massCenter(j,2)),limitField(c.massCenter(j,3)));
+                limitField(c.massCenter(j,1)),limitField(c.massCenter(j,2)),limitField(c.massCenter(j,3)),axes(1),axes(2));
         end
     end
 end

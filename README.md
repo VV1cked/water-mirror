@@ -33,13 +33,16 @@ are separate BSD-licensed dependencies; their code is not bundled here.
 
 The main application entry point is `run_water_mirror.m`. The old
 `demo_waterMirror` name remains a compatibility wrapper; the analytic
-`demo_waterMirror_boxes` example is unchanged.
+`demo_waterMirror_boxes` example is unchanged. Its independent analytic
+footprint method requires a positive vertical normal component; its narrow
+angle sliders are intentional and are not a limit of the mesh application.
 
 ```matlab
 run_water_mirror                              % built-in stepped tank, 156 triangles
 run_water_mirror('examples/rounded_tank.stl')  % rounded elliptical tank, 1024 triangles
 run_water_mirror('tank.stl')                   % custom STL (coordinates in metres)
 test_waterMirror_mesh                          % numerical checks without GUI
+test_tankAttitude                              % configurable attitude axes and large angles
 test_readTankSTL                               % ASCII/binary STL reader checks
 test_mirrorSegment                             % segment and cavity containment checks
 test_meshContainsSegment                       % containment checks only
@@ -85,6 +88,36 @@ updates of h, while combined calls include the initial/final evaluations. RHS
 calls include intermediate evaluations and rejected attempts; rejected steps are
 not separately counted. One combined call is not necessarily equal in cost to one
 section call.
+
+## Roll and pitch axes
+
+Choose **Project > Attitude axes** to assign the positive roll and pitch
+directions in STL coordinates. Both selectors offer signed coordinate
+axes (+X, -X, +Y, -Y, +Z, -Z); the two directions must be perpendicular.
+The default is roll +X, pitch +Y. The upright direction at zero angles
+is their cross product (+Z by default). Changing these settings changes
+the physical interpretation of the imported geometry, not the coordinates
+of vertices or sensors. Existing calibration results become stale.
+
+The convention is conventional ordered roll and pitch: in the right-handed
+attitude frame B=[roll,pitch,up], R=Ry(beta)*Rx(alpha). Positive angles
+follow the right-hand rule; alpha is roll and beta is pitch. The free-surface
+normal in STL coordinates is B*[-sin(beta);cos(beta)*sin(alpha);
+cos(beta)*cos(alpha)]. Rotations do not commute. At pitch +/-90 degrees,
+roll does not change the normal; this is a coordinate degeneracy, not a
+limit of the geometry solver.
+
+Both Model sliders default to -180 to +180 degrees and expand if a saved
+or selected calibration angle lies outside that interval. Calibration accepts
+finite angles without a +/-45 degree bound. Degree-based computations use
+equivalent principal angles, including the Model ODE path from zero; stored
+angles and calibration labels retain the original values. Explicit paths
+passed in radians to waterMirror are not reduced.
+
+The optional final arguments of waterMirror and calibrateTank accept a
+two-element vector of signed axis codes (+/-1=X, +/-2=Y, +/-3=Z); omitted
+arguments preserve the +X/+Y default. Projects and calibration snapshots
+store attitudeAxes. CSV includes roll_axis and pitch_axis signed codes.
 
 ## Rounded tank
 
@@ -249,8 +282,8 @@ coordinates directly rather than dragging in the 3D plot.
 ## Calibration prototype
 
 Open the Calibration tab after arranging sensors. All listed sensors must be
-valid; incomplete or invalid rows must be fixed/deleted first. Set alpha and
-beta start/end/step (degrees, -45 to +45), and the number of uniform h samples
+valid; incomplete or invalid rows must be fixed/deleted first. Set roll and
+pitch start/end/step (finite degrees, positive step), and the number of uniform h samples
 per angle pair (default 51). Both range endpoints are included. Run calibration
 takes a snapshot of the current cavity and sensor configuration. For each
 angle pair it samples the exact STL volume and sensor readings at uniform h
@@ -314,7 +347,7 @@ A self-contained version-1 project MAT file includes:
 
 - original triangle vertices/faces in metres (no external STL dependency);
 - sensor coordinates, stable IDs, next ID and incomplete sensor drafts;
-- angles, actual volume, solver selection, drift diagnostics and sensor visibility;
+- signed roll/pitch axes, angles, actual volume, solver selection, drift diagnostics and sensor visibility;
 - selected tab, history selector and 3D viewing angles (1 diagnostics,
   2 combined Model, 3 calibration; legacy index 4 also opens Model);
 - calibration input settings, selected curve/metric and the full version-4
@@ -395,7 +428,7 @@ numerical data (MAT, project and CSV) remain SI. Display units are saved
 as optional project metadata; older projects default to SI. Changing the
 display units alone does not mark the project dirty or rerun a solver.
 
-The Alpha - Beta plot evaluates every completed angle pair at one requested
+The Roll - Pitch plot evaluates every completed angle pair at one requested
 fill percentage using meshLevel on the saved calibration geometry (to the existing solver's
 volume tolerance), not interpolation of unequal volume grids. Enter the fill percentage to update the plot automatically; the characteristic
 and Series selectors choose the displayed quantities.
@@ -406,11 +439,11 @@ at the target volume if the snapshot is current.
 
 ## Calibration plot axes
 
-Select V, Alpha, Beta, V - Alpha, V - Beta or Alpha - Beta in Plot axes.
+Select V, Roll, Pitch, V - Roll, V - Pitch or Roll - Pitch in Plot axes.
 V uses the original calibrated volume samples at the independently selected
-fixed alpha and beta. Alpha and Beta use fixed fill and the other angle.
+fixed roll and pitch. Roll and Pitch use fixed fill and the other angle.
 V-angle surfaces use a common uniform fill grid, fixing the other angle.
-Alpha-Beta uses fixed fill. Separate Fixed alpha and Fixed beta selectors
+Roll-Pitch uses fixed fill. Separate Fixed roll and Fixed pitch selectors
 offer completed calibration angles; only relevant parameters are enabled.
 All plot controls are grouped above the axes in Plot settings.
 The grid updates automatically after a change of axes, fixed fill or
@@ -428,7 +461,7 @@ with their status/limit shown in the table. The grid is session-local and
 the existing special trajectory and blind-zone views remain available.
 Plot axes, fixed fill text and component selection are optional saved view
 preferences; the derived grid itself is not persisted.
-The old Angular slice at fill project metric opens the Alpha-Beta view
+The old Angular slice at fill project metric opens the Roll-Pitch view
 with mass center selected; mirror area is a new scalar characteristic.
 Extra space below the axes keeps the labels away from the table controls.
 

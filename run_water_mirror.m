@@ -14,6 +14,7 @@ else
   mesh=loadSTL(filename);
  end
 end
+[attitudeFrame,attitudeAxes]=tankAttitudeFrame();
 refV=NaN; ref=[]; unitMode=1; u=tankDisplayUnits(unitMode); unitMenus={};
 f=figure('Name','Water mirror | surface mesh','NumberTitle','off', ...
  'Units','normalized','Position',[.03 .06 .94 .86],'Color',[.96 .96 .96]);
@@ -36,7 +37,8 @@ massInfo=uicontrol(workspace,'Style','text','Units','normalized','Position',[.03
  'HorizontalAlignment','left','FontName','FixedWidth','FontSize',10,'BackgroundColor',get(f,'Color'));
 p=uipanel(workspace,'Title','Angles, volume and method','Units','normalized','Position',[.02 .015 .96 .35]);
 la=label(p,[.02 .82 .27 .12],''); lb=label(p,[.02 .67 .27 .12],''); lv=label(p,[.02 .52 .27 .12],'');
-a=slider(p,[.30 .83 .67 .10],-45,45,25); b=slider(p,[.30 .68 .67 .10],-45,45,20);
+a=slider(p,[.30 .83 .67 .10],-180,180,25); b=slider(p,[.30 .68 .67 .10],-180,180,20);
+set(a,'Tag','RollAngle'); set(b,'Tag','PitchAngle');
 v=slider(p,[.30 .53 .67 .10],0,mesh.capacity,min(.819,mesh.capacity));
 volumeLabel=label(p,[.02 .36 .27 .12],'Volume, m^3'); ve=uicontrol(p,'Style','edit','Units','normalized','Position',[.30 .38 .30 .12],'Callback',@editVolume,'Tag','VolumeInput');
 cap=label(p,[.62 .36 .36 .12],'');
@@ -100,11 +102,13 @@ readingTable=uitable(sensorControls,'Units','normalized','Position',[.025 .02 .9
  'ColumnWidth',{40 62 100 74 66 74 62 86 180 85 85 180}, ...
  'RowName',[],'ColumnEditable',false(1,12),'Tag','SensorReadings');
 odeData=[]; directData=[]; busy=false;
-[calibrationChanged,calibrationIO]=createCalibrationPanel(calibrationPage,@calibrationSnapshot,@showCalibrationPoint,@refreshDirty);
+[calibrationChanged,calibrationIO]=createCalibrationPanel(calibrationPage,@calibrationSnapshot,@showCalibrationPoint,@refreshDirty,@currentAttitudeAxes);
 projectMenu=uimenu(f,'Label','Project');
 uimenu(projectMenu,'Label','Open...','Callback',@openProject,'Accelerator','O');
 uimenu(projectMenu,'Label','Save','Callback',@saveProject,'Accelerator','S');
 uimenu(projectMenu,'Label','Save As...','Callback',@saveProjectAs);
+axesMenu=uimenu(projectMenu,'Label','Attitude axes...','Callback',@chooseAttitudeAxes,'Separator','on','Tag','AttitudeAxesMenu');
+syncAttitudeLabel();
 unitsMenu=uimenu(f,'Label','Units','Tag','DisplayUnitsMenu');
 unitNames={'m / m^3','m / L','mm / m^3','mm / L'};
 for k=1:4
@@ -125,6 +129,41 @@ if ~isempty(startup), savedState=captureProject(); dirty=false; end
 initialized=true; setProjectTitle();
 set(f,'CloseRequestFcn',@closeProject);
 
+function axes=currentAttitudeAxes()
+ axes=attitudeAxes;
+end
+function syncAttitudeLabel()
+ set(p,'Title',sprintf('Roll %s | Pitch %s | Up %s',axisName(attitudeAxes(1)), ...
+    axisName(attitudeAxes(2)),axisName(find(attitudeFrame(:,3),1)*sum(attitudeFrame(:,3)))));
+ set(axesMenu,'Label',sprintf('Attitude axes (%s, %s)...',axisName(attitudeAxes(1)),axisName(attitudeAxes(2))));
+end
+function name=axisName(code)
+ names='XYZ'; prefix='+'; if code<0, prefix='-'; end
+ name=[prefix names(abs(code))];
+end
+function chooseAttitudeAxes(~,~)
+ if ~projectAvailable(), return; end
+ codes=[1 -1 2 -2 3 -3]; names=arrayfun(@axisName,codes,'UniformOutput',false);
+ [i,ok]=listdlg('PromptString','Positive roll axis in STL coordinates', ...
+    'ListString',names,'SelectionMode','single','InitialValue',find(codes==attitudeAxes(1)), ...
+    'Name','Roll axis');
+ if ~ok, return; end
+ roll=codes(i); options=codes(abs(codes)~=abs(roll));
+ names=arrayfun(@axisName,options,'UniformOutput',false);
+ idx=find(options==attitudeAxes(2),1); if isempty(idx), idx=1; end
+ [j,ok]=listdlg('PromptString','Positive pitch axis (perpendicular to roll)', ...
+    'ListString',names,'SelectionMode','single','InitialValue',idx,'Name','Pitch axis');
+ if ~ok, return; end
+ [newFrame,newAxes]=tankAttitudeFrame([roll;options(j)]);
+ if isequal(attitudeAxes,newAxes), return; end
+ attitudeAxes=newAxes; attitudeFrame=newFrame; refV=NaN; ref=[];
+ syncAttitudeLabel(); calibrationChanged(); update([],[]);
+end
+function setAngles(alpha,beta)
+ % Keep saved/requested angles, including values outside the default slider span.
+ set(a,'Value',0); set(a,'Min',min(-180,alpha),'Max',max(180,alpha),'Value',alpha);
+ set(b,'Value',0); set(b,'Min',min(-180,beta),'Max',max(180,beta),'Value',beta);
+end
 function changeUnits(k)
  if busy||calibrationIO.isRunning(), return; end
  applyUnits(k);
@@ -183,7 +222,7 @@ function showCalibrationPoint(alpha,beta,volume)
  if ~isfinite(volume)||volume<0||volume>mesh.capacity+4*eps(mesh.capacity)
   errordlg('Invalid calibration volume for current geometry.','Calibration'); return;
  end
- set(a,'Value',alpha); set(b,'Value',beta); set(v,'Value',min(volume,mesh.capacity));
+ setAngles(alpha,beta); set(v,'Value',min(volume,mesh.capacity));
  set(right,'SelectedTab',modelPage);
  update([],[]);
 end
@@ -222,6 +261,7 @@ function project=captureProject()
  project=struct('format','water-mirror-project','version',1, ...
   'vertices',mesh.P,'faces',mesh.T,'sensorXYZ',sensorXYZ,'sensorIDs',sensorIDs, ...
   'nextSensorID',nextID,'anglesDeg',[get(a,'Value');get(b,'Value')], ...
+   'attitudeAxes',attitudeAxes, ...
   'volume',get(v,'Value'),'solver',get(mode,'Value'),'driftHistory',get(diag,'Value'), ...
   'showSensors',get(showSensors,'Value'),'history',get(history,'Value'), ...
   'selectedTab',selected,'viewAngles',[az el],'displayUnits',unitMode,'calibration',calibrationIO.capture());
@@ -272,10 +312,11 @@ function applyProject(project,newMesh,newSensors)
  mesh=newMesh; sensors=newSensors; sensorXYZ=project.sensorXYZ;
  sensorIDs=project.sensorIDs; nextID=project.nextSensorID; selectedSensor=[];
  refV=NaN; ref=[];
+ [attitudeFrame,attitudeAxes]=tankAttitudeFrame(project.attitudeAxes); syncAttitudeLabel();
  applyUnits(project.displayUnits);
  syncSensorTable();
  set(v,'Value',0); set(v,'Max',mesh.capacity,'Value',project.volume);
- set(a,'Value',project.anglesDeg(1)); set(b,'Value',project.anglesDeg(2));
+ setAngles(project.anglesDeg(1),project.anglesDeg(2));
  set(mode,'Value',project.solver); set(diag,'Value',project.driftHistory);
  set(showSensors,'Value',project.showSensors);
  set(wall,'Vertices',mesh.P,'Faces',mesh.T);
@@ -300,7 +341,7 @@ function h=slider(parent,pos,lo,hi,val)
  h=uicontrol(parent,'Style','slider','Units','normalized','Position',pos,'Min',lo,'Max',hi,'Value',val,'SliderStep',[.01 .1],'Callback',@update);
 end
 function resetAngles(~,~)
- set(a,'Value',0); set(b,'Value',0); update([],[]);
+ setAngles(0,0); update([],[]);
 end
 function editVolume(~,~)
  q=str2double(strrep(get(ve,'String'),',','.'))/u.volume;
@@ -325,19 +366,19 @@ end
 function update(~,~)
  if busy, return; end
  busy=true; set(statusBar,'String','Calculating model...'); clean=onCleanup(@unlock); %#ok<NASGU>
- target=get(v,'Value'); deg=[get(a,'Value');get(b,'Value')]; ang=deg*pi/180;
- n=[-sin(ang(2));cos(ang(2))*sin(ang(1));cos(ang(2))*cos(ang(1))];
+ target=get(v,'Value'); deg=[get(a,'Value');get(b,'Value')]; ang=tankAttitudeRadians(deg);
+ n=tankAttitudeNormal(ang,attitudeFrame);
  sensorN=n; sensorH=[NaN NaN]; sensorState={'unavailable','unavailable'};
  method=get(mode,'Value');
  if method==2, sensorState{2}='disabled'; elseif method==3, sensorState{1}='disabled'; end
- set(la,'String',sprintf('alpha: %+.2f deg',deg(1))); set(lb,'String',sprintf('beta: %+.2f deg',deg(2)));
+ set(la,'String',sprintf('Roll: %+.2f deg',deg(1))); set(lb,'String',sprintf('Pitch: %+.2f deg',deg(2)));
  set(lv,'String',sprintf('Fill: %.3f %%',100*target/mesh.capacity)); set(ve,'String',sprintf('%.17g',target));
  set(cap,'String',sprintf('Max %.7g m^3',mesh.capacity));
 
  clearPlot(lineO,cO); clearPlot(lineD,cD); setPoint(gO,nan(3,1)); setPoint(gD,nan(3,1));
  odeData=[]; directData=[]; go=nan(3,1); gd=nan(3,1); massText='';
  set(massInfo,'String','');
- msg=sprintf('Mesh: %d triangles | Capacity %.9g m^3\nTarget %.9g m^3 | alpha %+.2f, beta %+.2f\n',size(mesh.T,1),mesh.capacity,target,deg(1),deg(2));
+ msg=sprintf('Mesh: %d triangles | Capacity %.9g m^3\nTarget %.9g m^3 | roll %+.2f, pitch %+.2f\n',size(mesh.T,1),mesh.capacity,target,deg(1),deg(2));
  if target==0||target==mesh.capacity
   set(summary,'String',[msg 'Empty/full tank: no free surface. No iterations.']);
   if target==0
@@ -359,11 +400,11 @@ function update(~,~)
  if method~=3
   try
    if ~isequal(refV,target)
-    ref=meshLevel(mesh,[0;0;1],target); refV=target;
+    ref=meshLevel(mesh,attitudeFrame(:,3),target); refV=target;
    end
    if ~ref.converged, error('Initial level is not regular or root did not converge.'); end
    opts=odeset('RelTol',1e-9,'AbsTol',1e-10*mesh.scale,'MaxStep',.025);
-   sol=waterMirror(@(nn,hh)meshSection(mesh,nn,hh),ref.h,[0;0],ang,opts);
+   sol=waterMirror(@(nn,hh)meshSection(mesh,nn,hh),ref.h,[0;0],ang,opts,attitudeAxes);
    if ~sol.stats.completed, error('Incomplete integration.'); end
    hO=sol.hFinal; [cc,A,V,S]=meshGeometry(mesh,n,hO,'both'); drawSurface(lineO,cO,S,cc);
    sensorH(1)=hO; sensorState{1}='plane';

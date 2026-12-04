@@ -8,7 +8,7 @@ settings=struct('ranges',[0 15 15;0 0 1],'levelsText','5','metric',7, ...
     'pair',1,'result',cal,'stale',false);
 project=struct('format','water-mirror-project','version',1,'vertices',m.P, ...
     'faces',m.T,'sensorXYZ',xyz,'sensorIDs',ids,'nextSensorID',10, ...
-    'anglesDeg',[12;-8],'volume',.4*m.capacity,'solver',3,'driftHistory',0, ...
+    'anglesDeg',[12;-8],'attitudeAxes',[1;2],'volume',.4*m.capacity,'solver',3,'driftHistory',0, ...
     'showSensors',1,'history',2,'selectedTab',4,'viewAngles',[30 20],'displayUnits',4, ...
     'calibration',settings);
 name=[tempname '.mat']; cleanup=onCleanup(@()remove(name)); %#ok<NASGU>
@@ -24,14 +24,31 @@ assert(~tankProjectChanged(project,allSeries));
 allPrefs=validateTankProject(allSeries); assert(allPrefs.calibration.plotComponent==0);
 prefs=validateTankProject(viewOnly); assert(prefs.calibration.plotAxes==6 && strcmp(prefs.calibration.fixedFillText,'37'));
 changed=p; changed.volume=.5*m.capacity; assert(tankProjectChanged(project,changed));
+% Attitude is project content, not a view preference.
+changed=project; changed.attitudeAxes=[2;3];
+p=validateTankProject(changed); assert(p.calibration.stale);
+assert(tankProjectChanged(project,p));
+% Round-trip nondefault axes and unrestricted finite angles, with a matching snapshot.
+wide=project; wide.attitudeAxes=[-2;3]; wide.anglesDeg=[240;-135];
+wide.calibration.ranges=[120 240 120;-135 -135 1];
+wide.calibration.result=calibrateTank(m,xyz,ids,[120 240],-135,5,[],wide.attitudeAxes);
+saveTankProject(name,wide); p=loadTankProject(name);
+assert(isequaln(p,wide)&&~p.calibration.stale);
+assert(isequal(p.calibration.result.attitudeAxes,wide.attitudeAxes));
+bad=wide; bad.attitudeAxes=[1;-1]; failed=false;
+try, validateTankProject(bad); catch, failed=true; end
+assert(failed);
+p=project;
 changed=p; changed.calibration.levelsText='7'; assert(tankProjectChanged(project,changed));
 changed=p; changed.calibration.result=[]; assert(tankProjectChanged(project,changed));
 assert(tankProjectChanged([],p));
 % Old version-3 calibration projects are upgraded without rerunning sensor calibration.
-old=rmfield(project,'displayUnits'); old.calibration.result.version=3;
+old=rmfield(project,{'displayUnits','attitudeAxes'}); old.calibration.result.version=3;
+old.calibration.result=rmfield(old.calibration.result,'attitudeAxes');
 old.calibration.result.curves=rmfield(old.calibration.result.curves,'massCenter');
 p=validateTankProject(old);
 assert(p.calibration.result.version==4 && p.displayUnits==1);
+assert(isequal(p.attitudeAxes,[1;2])&&isequal(p.calibration.result.attitudeAxes,[1;2]));
 assert(isequaln(p.calibration.result.curves(1).massCenter,cal.curves(1).massCenter) || ...
     max(max(abs(p.calibration.result.curves(1).massCenter(2:end,:)-cal.curves(1).massCenter(2:end,:))))<1e-12);
 % Save incomplete sensor drafts and preserve a stale calibration snapshot.

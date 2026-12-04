@@ -15,7 +15,9 @@ p.sensorIDs=checkIDs(p.sensorIDs,size(p.sensorXYZ,1));
 validateattributes(p.nextSensorID,{'numeric'},{'real','finite','scalar','integer','positive','<=',flintmax});
 if any(p.sensorIDs>=p.nextSensorID), error('Next sensor ID must exceed all existing IDs.'); end
 sensors=prepareTankSensors(mesh,p.sensorXYZ); % preserve invalid drafts
-validateattributes(p.anglesDeg,{'numeric'},{'real','finite','numel',2,'>=',-45,'<=',45});
+if ~isfield(p,'attitudeAxes'), p.attitudeAxes=[1;2]; end
+[~,p.attitudeAxes]=tankAttitudeFrame(p.attitudeAxes);
+validateattributes(p.anglesDeg,{'numeric'},{'real','finite','numel',2});
 validateattributes(p.volume,{'numeric'},{'real','finite','scalar','>=',0,'<=',mesh.capacity+4*eps(mesh.capacity)});
 p.volume=min(double(p.volume),mesh.capacity);
 checkInteger(p.solver,1,3); checkInteger(p.history,1,2);
@@ -46,7 +48,8 @@ else
     % A saved snapshot may deliberately be stale. Never mark different
     % geometry or sensors as current, even if the stored flag says so.
     matches=isequal(r.vertices,mesh.P)&&isequal(r.faces,mesh.T)&& ...
-        isequal(r.sensorXYZ,p.sensorXYZ)&&isequal(r.sensorIDs,p.sensorIDs);
+        isequal(r.sensorXYZ,p.sensorXYZ)&&isequal(r.sensorIDs,p.sensorIDs)&& ...
+        isequal(r.attitudeAxes,p.attitudeAxes);
     c.stale=logical(c.stale)||~matches;
     c.result=r;
 end
@@ -59,6 +62,8 @@ required(r,{'version','capacity','vertices','faces','sensorXYZ','sensorIDs', ...
     'cancelled','seconds','curves'});
 if ~isequal(r.version,3)&&~isequal(r.version,4), error('Unsupported embedded calibration version.'); end
 legacy=isequal(r.version,3);
+if ~isfield(r,'attitudeAxes'), r.attitudeAxes=[1;2]; end
+[B,r.attitudeAxes]=tankAttitudeFrame(r.attitudeAxes);
 m=prepareTankMesh(r.vertices,r.faces);
 validateattributes(r.capacity,{'numeric'},{'real','finite','scalar','positive'});
 if abs(r.capacity-m.capacity)>4*eps(m.capacity), error('Calibration capacity mismatch.'); end
@@ -66,8 +71,8 @@ validateattributes(r.sensorXYZ,{'numeric'},{'real','finite','2d','ncols',6,'none
 r.sensorIDs=checkIDs(r.sensorIDs,size(r.sensorXYZ,1));
 s=prepareTankSensors(m,r.sensorXYZ); ns=numel(s);
 if any(~[s.valid]), error('Invalid sensor in calibration snapshot.'); end
-validateattributes(r.alphaDeg,{'numeric'},{'real','finite','vector','nonempty','>=',-45,'<=',45});
-validateattributes(r.betaDeg,{'numeric'},{'real','finite','vector','nonempty','>=',-45,'<=',45});
+validateattributes(r.alphaDeg,{'numeric'},{'real','finite','vector','nonempty'});
+validateattributes(r.betaDeg,{'numeric'},{'real','finite','vector','nonempty'});
 if any(diff(r.alphaDeg(:))<=0)||any(diff(r.betaDeg(:))<=0), error('Invalid angle grid.'); end
 checkInteger(r.nLevels,2,2001);
 checkInteger(r.totalPairs,1,200000);
@@ -91,6 +96,8 @@ for i=1:numel(r.curves)
         error('Invalid calibration angle pair.');
     end
     validateattributes(c.n,{'numeric'},{'real','finite','size',[3 1]});
+    expectedN=tankAttitudeNormal(tankAttitudeRadians([c.alphaDeg;c.betaDeg]),B);
+    if norm(c.n-expectedN)>1e-12, error('Calibration normal does not match attitude axes.'); end
     validateattributes(c.h,{'numeric'},{'real','finite','column'});
     k=numel(c.h); checkInteger(k,2,r.nLevels+2*ns);
     if any(diff(c.h)<=0), error('Invalid calibration levels.'); end

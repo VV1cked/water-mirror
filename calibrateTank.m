@@ -1,12 +1,14 @@
-function result = calibrateTank(mesh,xyz,ids,alphaDeg,betaDeg,nLevels,progress)
+function result = calibrateTank(mesh,xyz,ids,alphaDeg,betaDeg,nLevels,progress,attitudeAxes)
 % CALIBRATETANK Sample the forward calibration in h, not in V.
 % Angles in degrees, coordinates/lengths in m, volumes in m^3.
 % Each curve uses equally spaced h plus all sensor endpoint projections.
 % progress(done,total) returns true to continue; checked before each
 % sample. Cancellation preserves complete angle pairs only.
 if nargin<7 || isempty(progress), progress=@(~,~)true; end
-validateattributes(alphaDeg,{'numeric'},{'real','finite','vector','nonempty','>=',-45,'<=',45});
-validateattributes(betaDeg,{'numeric'},{'real','finite','vector','nonempty','>=',-45,'<=',45});
+if nargin<8, attitudeAxes=[]; end
+[B,attitudeAxes]=tankAttitudeFrame(attitudeAxes);
+validateattributes(alphaDeg,{'numeric'},{'real','finite','vector','nonempty'});
+validateattributes(betaDeg,{'numeric'},{'real','finite','vector','nonempty'});
 validateattributes(nLevels,{'numeric'},{'real','finite','scalar','integer','>=',2,'<=',2001});
 validateattributes(ids,{'numeric'},{'real','finite','vector','integer','positive','nonempty'});
 alphaDeg=unique(double(alphaDeg(:)),'sorted');
@@ -26,7 +28,7 @@ if total*(nLevels+2*ns)>200000 || total*(nLevels+2*ns)*ns>2000000
     error('calibrateTank:Size','Too many samples for prototype. Reduce angles, levels or sensors.');
 end
 result=struct('version',4,'capacity',mesh.capacity,'vertices',mesh.P,'faces',mesh.T, ...
-    'sensorXYZ',xyz,'sensorIDs',ids,'alphaDeg',alphaDeg,'betaDeg',betaDeg, ...
+    'sensorXYZ',xyz,'sensorIDs',ids,'attitudeAxes',attitudeAxes,'alphaDeg',alphaDeg,'betaDeg',betaDeg, ...
     'nLevels',nLevels,'totalPairs',total,'completedPairs',0,'sampleCount',0, ...
     'cancelled',false,'seconds',0);
 template=struct('alphaDeg',NaN,'betaDeg',NaN,'n',nan(3,1), ...
@@ -39,8 +41,7 @@ fullCenter=meshMassCenter(mesh,[0;0;1],max(mesh.P(:,3))+mesh.scale);
 if any(~isfinite(fullCenter)), error('calibrateTank:MassCenter','Invalid full-tank centroid.'); end
 for ia=1:numel(alphaDeg)
  for ib=1:numel(betaDeg)
-    aa=alphaDeg(ia)*pi/180; bb=betaDeg(ib)*pi/180;
-    n=[-sin(bb);cos(bb)*sin(aa);cos(bb)*cos(aa)];
+    n=tankAttitudeNormal(tankAttitudeRadians([alphaDeg(ia);betaDeg(ib)]),B);
     proj=mesh.Q*n+mesh.anchor*n; lo=min(proj); hi=max(proj);
     ends=[xyz(:,1:3)*n,xyz(:,4:6)*n];
     % Endpoint levels within boundary tolerance may lie just outside.

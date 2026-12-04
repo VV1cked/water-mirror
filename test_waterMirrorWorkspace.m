@@ -17,6 +17,10 @@ plotModes=findall(f,'Tag','CalibrationPlotAxes'); plotArea=findall(f,'Tag','Cali
 assert(numel(get(plotModes,'String'))==6);
 pos=get(plotArea,'Position'); assert(pos(2)>=.49);
 assert(get(tabs,'SelectedTab')==model);
+roll=findall(f,'Tag','RollAngle'); pitch=findall(f,'Tag','PitchAngle');
+assert(get(roll,'Min')==-180&&get(roll,'Max')==180);
+assert(get(pitch,'Min')==-180&&get(pitch,'Max')==180);
+assert(~isempty(strfind(get(findall(f,'Tag','AttitudeAxesMenu'),'Label'),'+X, +Y')));
 coords=findall(f,'Tag','SensorCoordinates');
 readings=findall(f,'Tag','SensorReadings');
 assert(numel(coords)==1 && numel(readings)==1);
@@ -64,7 +68,7 @@ settings=struct('ranges',[0 0 1;0 0 1],'levelsText','5','metric',1, ...
     'pair',1,'result',[],'stale',false);
 project=struct('format','water-mirror-project','version',1,'vertices',m.P, ...
     'faces',m.T,'sensorXYZ',zeros(0,6),'sensorIDs',zeros(0,1),'nextSensorID',1, ...
-    'anglesDeg',[0;0],'volume',0,'solver',3,'driftHistory',0,'showSensors',1, ...
+    'anglesDeg',[240;-135],'attitudeAxes',[-2;3],'volume',0,'solver',3,'driftHistory',0,'showSensors',1, ...
     'history',2,'selectedTab',2,'viewAngles',[30 20],'displayUnits',1,'calibration',settings);
 name=[tempname '.mat']; fileCleanup=onCleanup(@()delete(name)); %#ok<NASGU>
 for code=[2 4]
@@ -74,6 +78,9 @@ for code=[2 4]
     loadedTabs=findall(loaded,'Tag','WaterMirrorWorkspace');
     assert(get(loadedTabs,'SelectedTab')==findall(loaded,'Tag','ModelPage'));
     assert(numel(get(loadedTabs,'Children'))==3);
+    assert(get(findall(loaded,'Tag','RollAngle'),'Value')==240);
+    assert(get(findall(loaded,'Tag','PitchAngle'),'Value')==-135);
+    assert(~isempty(strfind(get(findall(loaded,'Tag','AttitudeAxesMenu'),'Label'),'-Y, +Z')));
     clear loadedCleanup
 end
 disp('Workspace, selection and display units smoke test passed.');
