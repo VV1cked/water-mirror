@@ -1,0 +1,188 @@
+function markChanged = createCalibrationPanel(page,getSnapshot)
+% CREATECALIBRATIONPANEL Classic MATLAB controls; no additional toolbox.
+% getSnapshot returns the current mesh, sensor coordinates and IDs.
+result=[]; running=false; stopped=false; stale=false;
+uicontrol(page,'Style','text','Units','normalized','Position',[.025 .955 .95 .035], ...
+ 'String','Calibration: actual STL volume versus sensor readings','HorizontalAlignment','left');
+ranges=uitable(page,'Units','normalized','Position',[.025 .80 .65 .15], ...
+ 'Data',[-30 30 15;-30 30 15],'RowName',{'alpha, deg','beta, deg'}, ...
+ 'ColumnName',{'Start','End','Step'},'ColumnEditable',true(1,3));
+uicontrol(page,'Style','text','Units','normalized','Position',[.70 .91 .28 .04], ...
+ 'String','h samples / pair','HorizontalAlignment','left');
+levels=uicontrol(page,'Style','edit','Units','normalized','Position',[.70 .85 .26 .055],'String','51');
+runButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.025 .735 .30 .055], ...
+ 'String','Run calibration','Callback',@run);
+stopButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.335 .735 .20 .055], ...
+ 'String','Stop','Enable','off','Callback',@stop);
+matButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.545 .735 .20 .055], ...
+ 'String','Save MAT','Enable','off','Callback',@saveMat);
+csvButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.755 .735 .22 .055], ...
+ 'String','Save CSV','Enable','off','Callback',@saveCsv);
+info=uicontrol(page,'Style','text','Units','normalized','Position',[.025 .65 .95 .08], ...
+ 'String','Set angles and run. All sensors must be valid.','HorizontalAlignment','left');
+pair=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.025 .595 .55 .045], ...
+ 'String',{'No data'},'Enable','off','Callback',@refresh);
+metric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.59 .595 .385 .045], ...
+ 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors'},'Callback',@refresh);
+plotAx=axes('Parent',page,'Units','normalized','Position',[.13 .325 .80 .23]);
+grid(plotAx,'on');
+tableView=uitable(page,'Units','normalized','Position',[.025 .02 .95 .25], ...
+ 'RowName',[],'Data',cell(0,0));
+markChanged=@invalidate;
+
+function invalidate()
+ if running || ~isempty(result)
+    stale=true;
+    if ~running, showStatus(); end
+ end
+end
+function run(~,~)
+ if running, return; end
+ try
+    r=get(ranges,'Data'); a=angleRange(r(1,:)); b=angleRange(r(2,:));
+    count=str2double(get(levels,'String'));
+    [mesh,xyz,ids]=getSnapshot();
+    % Validate before replacing a previous result.
+    validateattributes(count,{'numeric'},{'real','finite','scalar','integer','>=',2,'<=',2001});
+    if isempty(ids), error('Add at least one valid sensor in Sensors.'); end
+    if numel(a)*numel(b)*(count+2*numel(ids))>200000 || ...
+       numel(a)*numel(b)*(count+2*numel(ids))*numel(ids)>2000000
+        error('Too many samples. Reduce ranges or sample count.');
+    end
+    s=prepareTankSensors(mesh,xyz); bad=find(~[s.valid],1);
+    if ~isempty(bad), error('S%d: %s. Fix or delete it before calibration.',ids(bad),s(bad).status); end
+ catch err
+    errordlg(err.message,'Calibration settings'); return;
+ end
+ running=true; stopped=false; stale=false; result=[];
+ set([runButton,matButton,csvButton,pair,levels],'Enable','off');
+ set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
+ set(pair,'Value',1,'String',{'Calculating...'}); set(tableView,'Data',cell(0,0));
+ legend(plotAx,'off'); cla(plotAx);
+ cleanup=onCleanup(@finish); %#ok<NASGU>
+ timer=tic; lastUpdate=-Inf;
+ try
+    result=calibrateTank(mesh,xyz,ids,a,b,count,@tick);
+ catch err
+    if ishandle(info), set(info,'String',['Calibration failed: ' err.message]); end
+    fprintf(2,'Calibration failed: %s\n',err.message);
+    return;
+ end
+ if ~ishandle(page), return; end
+ if result.completedPairs>0
+    names=cell(result.completedPairs,1);
+    for k=1:numel(names)
+        c=result.curves(k);
+        names{k}=sprintf('alpha=%+.6g, beta=%+.6g deg',c.alphaDeg,c.betaDeg);
+    end
+    set(pair,'String',names,'Value',1);
+ else
+    set(pair,'String',{'No completed pairs'},'Value',1);
+ end
+ showStatus(); refresh([],[]);
+ function keep=tick(done,total)
+    keep=ishandle(page)&&~stopped;
+    if ~keep, return; end
+    elapsed=toc(timer);
+    if elapsed-lastUpdate>=.15 || done==0
+        set(info,'String',sprintf('Progress %.1f%% | %d/%d angle pairs | %.1f s', ...
+            100*done/total,floor(done),total,elapsed));
+        lastUpdate=elapsed;
+        drawnow;
+    end
+    keep=ishandle(page)&&~stopped;
+ end
+end
+function stop(~,~)
+ stopped=true;
+end
+function finish()
+ running=false;
+ if ~ishandle(page), return; end
+ set([runButton,levels],'Enable','on'); set(ranges,'ColumnEditable',true(1,3));
+ set(stopButton,'Enable','off');
+ if ~isempty(result)&&result.completedPairs>0
+    set([pair,matButton,csvButton],'Enable','on');
+ end
+end
+function showStatus()
+ if isempty(result), return; end
+ if result.cancelled, status='Stopped'; else, status='Complete'; end
+ msg=sprintf('%s: %d/%d angle pairs, %d levels, %.2f s.',status, ...
+    result.completedPairs,result.totalPairs,result.sampleCount,result.seconds);
+ if stale, msg=[msg sprintf('\nTank/sensors changed: showing previous snapshot.')]; end
+ set(info,'String',msg);
+end
+function refresh(~,~)
+ if isempty(result)||result.completedPairs==0||~ishandle(page), return; end
+ c=result.curves(get(pair,'Value')); ids=result.sensorIDs; ns=numel(ids);
+ legend(plotAx,'off'); cla(plotAx); hold(plotAx,'on');
+ set(plotAx,'XLimMode','auto','YLimMode','auto');
+ x=100*c.volume/result.capacity; m=get(metric,'Value');
+ if m==1
+    y=100*c.wetFraction; ylabel(plotAx,'Wet, %');
+ elseif m==2
+    y=c.wetLength; ylabel(plotAx,'Wet length, m');
+ elseif m==3
+    y=c.h; ylabel(plotAx,'h, m');
+ elseif m==4
+    y=c.sensitivity; ylabel(plotAx,'dL/dV, m/m^3');
+ else
+    y=c.activeCount; ylabel(plotAx,'Active sensors');
+ end
+ % Samples, not a fitted model. Lines only guide the eye.
+ if m==1||m==2||m==4
+    plot(plotAx,x,y,'.-'); names=arrayfun(@(k)sprintf('S%d',k),ids,'UniformOutput',false);
+    legend(plotAx,names,'Location','best');
+ else
+    plot(plotAx,x,y,'.-');
+ end
+ xlabel(plotAx,'Tank fill, %'); xlim(plotAx,[0 100]); grid(plotAx,'on');
+ if m==1, ylim(plotAx,[0 100]); end
+ title(plotAx,sprintf('alpha=%+.4g, beta=%+.4g deg',c.alphaDeg,c.betaDeg));
+ hold(plotAx,'off');
+ % Raw numerical data for the selected angle pair, regardless of metric.
+ columns={'h, m','V, m^3','Fill, %','Area, m^2','Active'};
+ for k=1:ns
+    columns{end+1}=sprintf('S%d wet %%',ids(k)); %#ok<AGROW>
+    columns{end+1}=sprintf('S%d wet m',ids(k)); %#ok<AGROW>
+    columns{end+1}=sprintf('S%d dL/dV',ids(k)); %#ok<AGROW>
+ end
+ data=[c.h,c.volume,x,c.area,c.activeCount];
+ for k=1:ns
+    data=[data,100*c.wetFraction(:,k),c.wetLength(:,k),c.sensitivity(:,k)]; %#ok<AGROW>
+ end
+ set(tableView,'ColumnName',columns,'Data',data);
+end
+function saveMat(~,~)
+ if running||isempty(result)||result.completedPairs==0, return; end
+ [name,folder]=uiputfile('*.mat','Save calibration snapshot','calibration.mat');
+ if isequal(name,0), return; end
+ try
+    calibration=result; save(fullfile(folder,name),'calibration');
+ catch err
+    errordlg(err.message,'Export MAT');
+ end
+end
+function saveCsv(~,~)
+ if running||isempty(result)||result.completedPairs==0, return; end
+ [name,folder]=uiputfile('*.csv','Save calibration readings','calibration.csv');
+ if isequal(name,0), return; end
+ try
+    exportTankCalibrationCSV(result,fullfile(folder,name));
+ catch err
+    errordlg(err.message,'Export CSV');
+ end
+end
+end
+
+function a=angleRange(row)
+validateattributes(row,{'numeric'},{'real','finite','numel',3});
+lo=row(1); hi=row(2); step=row(3);
+if lo<-45||hi>45||lo>hi||step<=0
+    error('Angles must lie in [-45,45] deg with start <= end and positive step.');
+end
+if (hi-lo)/step>2000, error('Too many angular samples.'); end
+a=lo:step:hi;
+if hi-a(end)>16*eps(max(1,abs(hi))), a(end+1)=hi; else, a(end)=hi; end
+end

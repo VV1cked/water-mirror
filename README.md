@@ -11,6 +11,7 @@ test_readTankSTL                               % ASCII/binary STL reader checks
 test_mirrorSegment                             % segment and cavity containment checks
 test_meshContainsSegment                       % containment checks only
 test_tankSensors                               % sensor validation and readouts
+test_calibrateTank                             % calibration, cancellation and CSV
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -25,7 +26,7 @@ A mass-center failure does not invalidate an already drawn free surface. The GUI
 reports the failed stage; the Command Window prints the original exception,
 source stack and resolved geometry function paths. If an old copy shadows the
 updated files, use `which meshGeometry -all` and `which meshMassCenter -all`.
-The right-hand tabs are **Sensors** and **Solver statistics**. Sensors is selected
+The right-hand tabs are **Sensors**, **Calibration**, and **Solver statistics**. Sensors is selected
 initially. Use the history selector on Solver statistics to switch between accepted integration steps and direct
 root evaluations. ODE drift sampling is optional and is never fed back to the solver.
 Timing excludes drawing and diagnostic volume sampling; ODE horizontal initial
@@ -187,6 +188,49 @@ The prepared array must only be reused for the same mesh and coordinates.
 The public single-sensor mirrorSegment API still performs its own containment
 check. Sensor placement is session-local (not saved to STL or disk); edit
 coordinates directly rather than dragging in the 3D plot.
+
+
+## Calibration prototype
+
+Open the Calibration tab after arranging sensors. All listed sensors must be
+valid; incomplete or invalid rows must be fixed/deleted first. Set alpha and
+beta start/end/step (degrees, -45 to +45), and the number of uniform h samples
+per angle pair (default 51). Both range endpoints are included. Run calibration
+takes a snapshot of the current cavity and sensor configuration. For each
+angle pair it samples the exact STL volume and sensor readings at uniform h
+levels plus all sensor endpoint projections. This produces a nonuniform
+volume grid; no hydrostatic root solve or volume interpolation is used.
+The empty/full endpoints have exact volumes and 0/100% sensor readings,
+without pretending there is a physical mirror area or derivative there.
+
+Stop is cooperative: it discards the unfinished angle pair and retains
+complete pairs. The popup selects a completed pair. The plot offers wet
+percentage, wet length, h versus volume, sensitivity dL/dV and active sensor
+count; the table contains raw samples. Lines between sample markers are only
+visual guides, not an interpolation model (especially for parallel sensors,
+which may jump). Sensitivity is local, calculated as L/(A*abs(n dot (P1-P0)))
+for partially wetted sensors; zero in saturated intervals and NaN at
+transitions, zero-area sections or the empty/full states. Active count is
+the number of finite positive sensitivities, not a proof of inverse
+identifiability. Geometry and sensor edits mark existing results as a previous
+snapshot; the interactive angle/volume sliders do not affect a calibration.
+
+Save MAT stores the full result including the original mesh, sensor endpoints,
+IDs, angle ranges, data and cancellation state. Save CSV writes one row per
+angle/level/sensor, including sensor coordinates, actual volume, wet length,
+fraction, sensitivity and completion metadata. Only completed angle pairs
+are exported. Data are session-local until exported. Limits: at most 200,000
+estimated levels and 2,000,000 estimated sensor readings per run.
+
+```matlab
+xyz = [.5 .4 .1 .5 .4 .9];
+cal = calibrateTank(mesh,xyz,1,-30:15:30,-30:15:30,51);
+exportTankCalibrationCSV(cal,'calibration.csv');
+```
+
+This first prototype intentionally has no polynomial fitting, common volume
+grid, inverse model or angular interpolation. It does not rerun or alter the
+interactive hydrostatic solvers. MATLAB runtime testing remains outstanding.
 
 ## Verification
 

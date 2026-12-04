@@ -31,6 +31,7 @@ diag=uicontrol(p,'Style','checkbox','Units','normalized','Position',[.62 .04 .37
 right=uitabgroup('Parent',f,'Units','normalized','Position',[.52 .025 .46 .95]);
 solverPage=uitab('Parent',right,'Title','Solver statistics');
 sensorPage=uitab('Parent',right,'Title','Sensors');
+calibrationPage=uitab('Parent',right,'Title','Calibration');
 summary=uicontrol(solverPage,'Style','text','Units','normalized','Position',[.025 .67 .95 .30], ...
  'HorizontalAlignment','left','FontName','FixedWidth','FontSize',10,'BackgroundColor',get(f,'Color'));
 plotAx=axes('Parent',solverPage,'Position',[.14 .44 .77 .19]); grid(plotAx,'on');
@@ -68,12 +69,16 @@ readingTable=uitable(sensorPage,'Units','normalized','Position',[.025 .02 .95 .4
  'ColumnWidth',{40 62 100 74 66 74 62 86 180 85 85 180}, ...
  'RowName',[],'ColumnEditable',false(1,12));
 odeData=[]; directData=[]; busy=false;
+calibrationChanged=createCalibrationPanel(calibrationPage,@calibrationSnapshot);
 % Add only geometrically validated example sensors; custom meshes may
 % admit none of the generic candidates. The user can always enter endpoints.
 insertExamples();
 set(right,'SelectedTab',sensorPage);
 update([],[]);
 
+function [m,xyz,ids]=calibrationSnapshot
+ m=mesh; xyz=sensorXYZ; ids=sensorIDs;
+end
 function h=label(parent,pos,str)
  h=uicontrol(parent,'Style','text','Units','normalized','Position',pos,'String',str,'HorizontalAlignment','left');
 end
@@ -97,7 +102,7 @@ function importMesh(~,~)
  catch err, errordlg(err.message,'STL import'); return; end
  fill=get(v,'Value')/mesh.capacity; mesh=new; refV=NaN; ref=[];
  % Retain coordinates, but revalidate against the new cavity.
- revalidateSensors();
+ revalidateSensors(); calibrationChanged();
  set(v,'Value',0); set(v,'Max',mesh.capacity,'Value',fill*mesh.capacity);
  set(wall,'Vertices',mesh.P,'Faces',mesh.T); axis(ax,'auto'); axis(ax,'equal');
  update([],[]);
@@ -228,6 +233,7 @@ end
 function addExamples(~,~)
  if busy, return; end
  before=numel(sensorIDs); insertExamples(); refreshSensors();
+ if numel(sensorIDs)~=before, calibrationChanged(); end
  if numel(sensorIDs)==before
   set(sensorInfo,'String','No new valid example segments. Use Add sensor and edit coordinates.');
  end
@@ -235,7 +241,7 @@ end
 function addSensor(~,~)
  if busy, return; end
  sensorXYZ(end+1,:)=nan(1,6); sensorIDs(end+1,1)=nextID; nextID=nextID+1;
- selectedSensor=numel(sensorIDs); revalidateSensors(); refreshSensors();
+ selectedSensor=numel(sensorIDs); revalidateSensors(); calibrationChanged(); refreshSensors();
 end
 function selectSensor(~,event)
  if isempty(event.Indices), return; end
@@ -244,7 +250,7 @@ end
 function deleteSensor(~,~)
  if busy || isempty(selectedSensor) || selectedSensor>numel(sensorIDs), return; end
  sensorXYZ(selectedSensor,:)=[]; sensorIDs(selectedSensor)=[]; sensors(selectedSensor)=[];
- selectedSensor=[]; syncSensorTable(); refreshSensors();
+ selectedSensor=[]; syncSensorTable(); calibrationChanged(); refreshSensors();
 end
 function editSensor(~,event)
  if busy, syncSensorTable(); return; end
@@ -259,7 +265,7 @@ function editSensor(~,event)
  % NaN (including blank cells) is an incomplete draft, not a sensor.
  sensorXYZ(row,col)=value; selectedSensor=row;
  sensors(row)=prepareTankSensors(mesh,sensorXYZ(row,:));
- syncSensorTable(); refreshSensors();
+ syncSensorTable(); calibrationChanged(); refreshSensors();
 end
 function toggleSensors(~,~)
  if ~busy, refreshSensors(); end
@@ -294,7 +300,7 @@ function refreshSensors
   s=sensors(j); if ~s.valid, continue; end
   p0=s.p0; p1=s.p1; p=[p0 p1];
   line('Parent',sensorGroup,'XData',p(1,:),'YData',p(2,:),'ZData',p(3,:), ...
-   'Color',[.25 .25 .25],'LineWidth',1.2,'Marker','.','HandleVisibility','off');
+   'Color',[.25 .25 .25],'LineWidth',1.2,'Marker','none','HandleVisibility','off');
   mid=(p0+p1)/2;
   text('Parent',sensorGroup,'Position',mid.','String',sprintf(' S%d',sensorIDs(j)), ...
    'Color',[.15 .15 .15],'FontWeight','bold','HandleVisibility','off');
