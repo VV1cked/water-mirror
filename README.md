@@ -10,6 +10,7 @@ test_waterMirror_mesh                          % numerical checks without GUI
 test_readTankSTL                               % ASCII/binary STL reader checks
 test_mirrorSegment                             % segment and cavity containment checks
 test_meshContainsSegment                       % containment checks only
+test_tankSensors                               % sensor validation and readouts
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -24,7 +25,8 @@ A mass-center failure does not invalidate an already drawn free surface. The GUI
 reports the failed stage; the Command Window prints the original exception,
 source stack and resolved geometry function paths. If an old copy shadows the
 updated files, use `which meshGeometry -all` and `which meshMassCenter -all`.
-Use the history selector to switch between accepted integration steps and direct
+The right-hand tabs are **Sensors** and **Solver statistics**. Sensors is selected
+initially. Use the history selector on Solver statistics to switch between accepted integration steps and direct
 root evaluations. ODE drift sampling is optional and is never fed back to the solver.
 Timing excludes drawing and diagnostic volume sampling; ODE horizontal initial
 root cost is reported separately (cached for unchanged volume). Direct steps are
@@ -141,7 +143,50 @@ edge half-spaces, not exact Euclidean distance to the triangle. Narrow gaps
 within numerical tolerance can be accepted; ill-conditioned winding numbers
 or unresolvable parameter gaps raise diagnostic errors. The test assumes a
 valid oriented watertight manifold surface, as elsewhere in the model.
-No graphical controls were added for this standalone API.
+See the Sensors tab for interactive placement and readings.
+
+
+## Interactive level sensors
+
+The Sensors tab lets you add and delete any number of ideal linear sensors and
+edit their six endpoint coordinates (metres in the tank frame). Add sensor
+creates an incomplete row; fill in all six cells. Select a row before Delete
+selected. Add examples tries three vertical segments at 20%, 50%, 80% of the
+bounding-box length and spanning 25–75% of its height; only valid segments
+are added. Some complex tanks may admit none. Existing identical examples
+are not duplicated. Sensor IDs remain stable until the demo is closed.
+
+The geometry column reports validity. An invalid, zero-length or incomplete
+sensor has no readings and is not drawn. On STL import the existing coordinates
+are retained and revalidated, not rescaled. The table shows each active method's
+wet/dry lengths, wet percentage, intersection parameter, distance from P0,
+intersection coordinates and signed endpoint depths (positive below the mirror).
+The grey line is the complete valid sensor; blue solid and orange dashed portions
+are the wetted lengths for ODE and Direct. Circles and squares denote unique
+surface intersections; labels S1, S2, ... identify sensors. The Show in 3D
+checkbox hides only the drawings. In Both mode the two sets of results may
+overlap. At empty/full fill there is no intersection, but valid sensors read
+0%/100%. A coplanar sensor follows the closed wet half-space convention; no
+unique intersection or positive physical immersion depth is implied.
+A failed solver displays unavailable readings, not old values. Disabled
+methods are omitted from the table. Readings are geometric, not electrical
+calibration, and are not estimates of total tank fill.
+
+Geometry validation is cached after editing or replacing the STL. Angle/volume
+changes update only the ideal readings; sensor edits and the visibility switch
+do not rerun the hydrostatic solvers. No additional MATLAB toolbox is used.
+
+```matlab
+xyz = [.5 .4 .1 .5 .4 .9; 1.8 .4 .25 1.8 .4 1.15];
+sensors = prepareTankSensors(mesh,xyz); % rows: P0 then P1
+readings = readTankSensors(sensors,n,sol.h,'plane');
+% 'empty', 'full', 'unavailable', 'disabled' do not require a finite h.
+```
+
+The prepared array must only be reused for the same mesh and coordinates.
+The public single-sensor mirrorSegment API still performs its own containment
+check. Sensor placement is session-local (not saved to STL or disk); edit
+coordinates directly rather than dragging in the 3D plot.
 
 ## Verification
 

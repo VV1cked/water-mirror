@@ -28,13 +28,50 @@ label(p,[.02 .21 .27 .12],'Solver'); mode=uicontrol(p,'Style','popupmenu','Units
 reset=uicontrol(p,'Style','pushbutton','Units','normalized','Position',[.02 .04 .28 .12],'String','Reset angles','Callback',@resetAngles);
 loadButton=uicontrol(p,'Style','pushbutton','Units','normalized','Position',[.32 .04 .28 .12],'String','Load STL','Callback',@importMesh);
 diag=uicontrol(p,'Style','checkbox','Units','normalized','Position',[.62 .04 .37 .12],'String','ODE drift history','Value',1,'Callback',@update);
-summary=uicontrol(f,'Style','text','Units','normalized','Position',[.53 .67 .45 .30], ...
+right=uitabgroup('Parent',f,'Units','normalized','Position',[.52 .025 .46 .95]);
+solverPage=uitab('Parent',right,'Title','Solver statistics');
+sensorPage=uitab('Parent',right,'Title','Sensors');
+summary=uicontrol(solverPage,'Style','text','Units','normalized','Position',[.025 .67 .95 .30], ...
  'HorizontalAlignment','left','FontName','FixedWidth','FontSize',10,'BackgroundColor',get(f,'Color'));
-plotAx=axes('Parent',f,'Position',[.59 .44 .35 .19]); grid(plotAx,'on');
-history=uicontrol(f,'Style','popupmenu','Units','normalized','Position',[.54 .36 .43 .045], ...
+plotAx=axes('Parent',solverPage,'Position',[.14 .44 .77 .19]); grid(plotAx,'on');
+history=uicontrol(solverPage,'Style','popupmenu','Units','normalized','Position',[.025 .36 .95 .045], ...
  'String',{'ODE accepted steps','Direct evaluations'},'Callback',@showHistory);
-tab=uitable(f,'Units','normalized','Position',[.53 .025 .45 .32],'RowName',[]);
+tab=uitable(solverPage,'Units','normalized','Position',[.025 .02 .95 .32],'RowName',[]);
+% The sensor coordinates are fixed in the tank frame, not world coordinates.
+sensorXYZ=zeros(0,6); sensorIDs=zeros(0,1); nextID=1; selectedSensor=[];
+sensors=prepareTankSensors(mesh,sensorXYZ);
+sensorN=[0;0;1]; sensorH=[NaN NaN]; sensorState={'unavailable','unavailable'};
+sensorGroup=hggroup('Parent',ax);
+uicontrol(sensorPage,'Style','text','Units','normalized','Position',[.025 .945 .95 .045], ...
+ 'String','Sensor endpoints in tank coordinates (m). Edit the six coordinates.', ...
+ 'HorizontalAlignment','left');
+uicontrol(sensorPage,'Style','pushbutton','Units','normalized','Position',[.025 .89 .22 .05], ...
+ 'String','Add sensor','Callback',@addSensor);
+uicontrol(sensorPage,'Style','pushbutton','Units','normalized','Position',[.255 .89 .24 .05], ...
+ 'String','Delete selected','Callback',@deleteSensor);
+uicontrol(sensorPage,'Style','pushbutton','Units','normalized','Position',[.505 .89 .23 .05], ...
+ 'String','Add examples','Callback',@addExamples);
+showSensors=uicontrol(sensorPage,'Style','checkbox','Units','normalized','Position',[.75 .89 .23 .05], ...
+ 'String','Show in 3D','Value',1,'Callback',@toggleSensors);
+sensorTable=uitable(sensorPage,'Units','normalized','Position',[.025 .60 .95 .28], ...
+ 'ColumnName',{'ID','x0','y0','z0','x1','y1','z1','Geometry'}, ...
+ 'ColumnEditable',[false true(1,6) false], ...
+ 'ColumnWidth',{40 65 65 65 65 65 65 120},'RowName',[], ...
+ 'CellEditCallback',@editSensor,'CellSelectionCallback',@selectSensor);
+sensorInfo=uicontrol(sensorPage,'Style','text','Units','normalized','Position',[.025 .49 .95 .10], ...
+ 'HorizontalAlignment','left','String','');
+uicontrol(sensorPage,'Style','text','Units','normalized','Position',[.025 .445 .95 .04], ...
+ 'String','Readings: blue ODE / orange Direct; distances in metres.', ...
+ 'HorizontalAlignment','left');
+readingTable=uitable(sensorPage,'Units','normalized','Position',[.025 .02 .95 .42], ...
+ 'ColumnName',{'ID','Method','State','Wet, m','Wet, %','Dry, m','t','From P0, m','Intersection XYZ, m','Depth P0, m','Depth P1, m','Detail'}, ...
+ 'ColumnWidth',{40 62 100 74 66 74 62 86 180 85 85 180}, ...
+ 'RowName',[],'ColumnEditable',false(1,12));
 odeData=[]; directData=[]; busy=false;
+% Add only geometrically validated example sensors; custom meshes may
+% admit none of the generic candidates. The user can always enter endpoints.
+insertExamples();
+set(right,'SelectedTab',sensorPage);
 update([],[]);
 
 function h=label(parent,pos,str)
@@ -59,6 +96,8 @@ function importMesh(~,~)
   new=loadSTL(fullfile(folder,name));
  catch err, errordlg(err.message,'STL import'); return; end
  fill=get(v,'Value')/mesh.capacity; mesh=new; refV=NaN; ref=[];
+ % Retain coordinates, but revalidate against the new cavity.
+ revalidateSensors();
  set(v,'Value',0); set(v,'Max',mesh.capacity,'Value',fill*mesh.capacity);
  set(wall,'Vertices',mesh.P,'Faces',mesh.T); axis(ax,'auto'); axis(ax,'equal');
  update([],[]);
@@ -68,6 +107,9 @@ function update(~,~)
  busy=true; clean=onCleanup(@unlock); %#ok<NASGU>
  target=get(v,'Value'); deg=[get(a,'Value');get(b,'Value')]; ang=deg*pi/180;
  n=[-sin(ang(2));cos(ang(2))*sin(ang(1));cos(ang(2))*cos(ang(1))];
+ sensorN=n; sensorH=[NaN NaN]; sensorState={'unavailable','unavailable'};
+ method=get(mode,'Value');
+ if method==2, sensorState{2}='disabled'; elseif method==3, sensorState{1}='disabled'; end
  set(la,'String',sprintf('alpha: %+.2f deg',deg(1))); set(lb,'String',sprintf('beta: %+.2f deg',deg(2)));
  set(lv,'String',sprintf('Fill: %.3f %%',100*target/mesh.capacity)); set(ve,'String',sprintf('%.17g',target));
  set(cap,'String',sprintf('Max %.7g m^3',mesh.capacity));
@@ -86,9 +128,13 @@ function update(~,~)
    if get(mode,'Value')~=2, setPoint(gD,g); end
    set(massInfo,'String',info);
   end
-  showHistory([],[]); return;
+  if target==0, limitState='empty'; else, limitState='full'; end
+  for ii=1:2
+   if ~strcmp(sensorState{ii},'disabled'), sensorState{ii}=limitState; end
+  end
+  refreshSensors(); showHistory([],[]); return;
  end
- method=get(mode,'Value'); hO=NaN; hD=NaN;
+ hO=NaN; hD=NaN;
  if method~=3
   try
    if ~isequal(refV,target)
@@ -99,6 +145,7 @@ function update(~,~)
    sol=waterMirror(@(nn,hh)meshSection(mesh,nn,hh),ref.h,[0;0],ang,opts);
    if ~sol.stats.completed, error('Incomplete integration.'); end
    hO=sol.hFinal; [cc,A,V,S]=meshGeometry(mesh,n,hO,'both'); drawSurface(lineO,cO,S,cc);
+   sensorH(1)=hO; sensorState{1}='plane';
    [go,infoO]=showMass(mesh,n,hO,gO,'ODE'); massText=[massText infoO];
    N=sol.stats.acceptedSteps; drift=nan(N+1,1); drift(end)=V-target; dc=1; maxText='not sampled';
    if get(diag,'Value')
@@ -125,6 +172,7 @@ function update(~,~)
    d=meshLevel(mesh,n,target); directData=d.history;
    if ~d.converged, error('Root not regular or did not converge.'); end
    hD=d.h; [cc,~,~,S]=meshGeometry(mesh,n,hD,'section'); drawSurface(lineD,cD,S,cc);
+   sensorH(2)=hD; sensorState{2}='plane';
    [gd,infoD]=showMass(mesh,n,hD,gD,'Direct'); massText=[massText infoD];
    msg=[msg sprintf('Direct h %.10g | A %.7g | dV %+.3e\n  steps %d | combined calls %d | solve %.4gs\n',hD,d.area,d.volume-target,d.steps,d.calls,d.seconds)];
   catch err
@@ -142,9 +190,118 @@ function update(~,~)
  if isempty(massText), massText='No valid solution; see Command Window.'; end
  set(massInfo,'String',massText);
  set(summary,'String',msg); if method==3, set(history,'Value',2); elseif method==2, set(history,'Value',1); end
- showHistory([],[]);
+ refreshSensors(); showHistory([],[]);
 end
 function unlock, busy=false; end
+function syncSensorTable
+ count=numel(sensorIDs);
+ data=cell(count,8);
+ if count>0
+  data(:,1)=num2cell(sensorIDs);
+  data(:,2:7)=num2cell(sensorXYZ);
+  data(:,8)={sensors.status}.';
+ end
+ set(sensorTable,'Data',data);
+end
+function revalidateSensors
+ sensors=prepareTankSensors(mesh,sensorXYZ);
+ syncSensorTable();
+end
+function insertExamples
+ % Try vertical sensors at three x stations, centered in y, spanning
+ % the middle half of the bounding box height. No convexity assumption.
+ lo=min(mesh.P,[],1); hi=max(mesh.P,[],1); delta=hi-lo;
+ xyz=zeros(3,6); fractions=[.2 .5 .8];
+ for j=1:3
+  p0=lo+delta.*[fractions(j) .5 .25]; p1=lo+delta.*[fractions(j) .5 .75];
+  xyz(j,:)=[p0 p1];
+ end
+ candidate=prepareTankSensors(mesh,xyz);
+ for j=1:numel(candidate)
+  if candidate(j).valid && ~any(all(bsxfun(@eq,sensorXYZ,xyz(j,:)),2))
+   sensorXYZ(end+1,:)=xyz(j,:); sensorIDs(end+1,1)=nextID; nextID=nextID+1;
+   sensors(end+1,1)=candidate(j);
+  end
+ end
+ syncSensorTable();
+end
+function addExamples(~,~)
+ if busy, return; end
+ before=numel(sensorIDs); insertExamples(); refreshSensors();
+ if numel(sensorIDs)==before
+  set(sensorInfo,'String','No new valid example segments. Use Add sensor and edit coordinates.');
+ end
+end
+function addSensor(~,~)
+ if busy, return; end
+ sensorXYZ(end+1,:)=nan(1,6); sensorIDs(end+1,1)=nextID; nextID=nextID+1;
+ selectedSensor=numel(sensorIDs); revalidateSensors(); refreshSensors();
+end
+function selectSensor(~,event)
+ if isempty(event.Indices), return; end
+ selectedSensor=event.Indices(1,1);
+end
+function deleteSensor(~,~)
+ if busy || isempty(selectedSensor) || selectedSensor>numel(sensorIDs), return; end
+ sensorXYZ(selectedSensor,:)=[]; sensorIDs(selectedSensor)=[]; sensors(selectedSensor)=[];
+ selectedSensor=[]; syncSensorTable(); refreshSensors();
+end
+function editSensor(~,event)
+ if busy, syncSensorTable(); return; end
+ if isempty(event.Indices), return; end
+ row=event.Indices(1); col=event.Indices(2)-1;
+ if row<1 || row>size(sensorXYZ,1) || col<1 || col>6, syncSensorTable(); return; end
+ value=event.NewData;
+ if ischar(value), value=str2double(strrep(value,',','.')); end
+ if ~isnumeric(value)||~isscalar(value)||~isreal(value)||isinf(value)
+  syncSensorTable(); return;
+ end
+ % NaN (including blank cells) is an incomplete draft, not a sensor.
+ sensorXYZ(row,col)=value; selectedSensor=row;
+ sensors(row)=prepareTankSensors(mesh,sensorXYZ(row,:));
+ syncSensorTable(); refreshSensors();
+end
+function toggleSensors(~,~)
+ if ~busy, refreshSensors(); end
+end
+function refreshSensors
+ % Reuse validated coordinates; only the plane and liquid state change.
+ ro=readTankSensors(sensors,sensorN,sensorH(1),sensorState{1});
+ rd=readTankSensors(sensors,sensorN,sensorH(2),sensorState{2});
+ data=cell(0,12); validCount=sum([sensors.valid]);
+ for j=1:numel(sensors)
+  for k=1:2
+   if strcmp(sensorState{k},'disabled'), continue; end
+   if k==1, r=ro(j); name='ODE'; else, r=rd(j); name='Direct'; end
+   point='--';
+   if all(isfinite(r.point)), point=sprintf('[%.6g %.6g %.6g]',r.point); end
+   data(end+1,:)={sensorIDs(j),name,r.status,number(r.wetLength), ...
+    number(100*r.wetFraction),number(r.dryLength),number(r.t), ...
+    number(r.distanceFromStart),point,number(r.depths(1)),number(r.depths(2)),r.detail}; %#ok<AGROW>
+  end
+ end
+ set(readingTable,'Data',data);
+ info=sprintf('%d sensors | %d valid | %d incomplete/invalid. Select a row to delete.', ...
+     numel(sensors),validCount,numel(sensors)-validCount);
+ if ~isempty(selectedSensor) && selectedSensor<=numel(sensors)
+  s=sensors(selectedSensor);
+  info=[info sprintf('\nSelected S%d: %s. %s',sensorIDs(selectedSensor),s.status,s.detail)];
+ end
+ set(sensorInfo,'String',info);
+ delete(get(sensorGroup,'Children'));
+ if ~get(showSensors,'Value'), return; end
+ for j=1:numel(sensors)
+  s=sensors(j); if ~s.valid, continue; end
+  p0=s.p0; p1=s.p1; p=[p0 p1];
+  line('Parent',sensorGroup,'XData',p(1,:),'YData',p(2,:),'ZData',p(3,:), ...
+   'Color',[.25 .25 .25],'LineWidth',1.2,'Marker','.','HandleVisibility','off');
+  mid=(p0+p1)/2;
+  text('Parent',sensorGroup,'Position',mid.','String',sprintf(' S%d',sensorIDs(j)), ...
+   'Color',[.15 .15 .15],'FontWeight','bold','HandleVisibility','off');
+  drawReading(sensorGroup,s,ro(j),[0 .35 .85],'-','o',4);
+  drawReading(sensorGroup,s,rd(j),[.9 .35 .05],'--','s',2);
+ end
+end
 function showHistory(~,~)
  cla(plotAx); grid(plotAx,'on');
  if get(history,'Value')==1
@@ -157,6 +314,22 @@ function showHistory(~,~)
   ylabel(plotAx,'|dV|, m^3'); xlabel(plotAx,'Geometry evaluation');
  end
  grid(plotAx,'on');
+end
+end
+function value=number(x)
+if isfinite(x), value=sprintf('%.7g',x); else, value='--'; end
+end
+function drawReading(parent,s,r,color,style,marker,width)
+if r.wetLength>0 && all(isfinite(r.wetInterval))
+ p0=s.p0; p1=s.p1; t=r.wetInterval;
+ p=p0*(1-t)+p1*t;
+ line('Parent',parent,'XData',p(1,:),'YData',p(2,:),'ZData',p(3,:), ...
+  'Color',color,'LineStyle',style,'LineWidth',width,'HandleVisibility','off');
+end
+if all(isfinite(r.point))
+ line('Parent',parent,'XData',r.point(1),'YData',r.point(2),'ZData',r.point(3), ...
+  'Color',color,'Marker',marker,'MarkerSize',7,'LineWidth',1.4, ...
+  'LineStyle','none','HandleVisibility','off');
 end
 end
 function out=scientific(x,cols,ncols)
