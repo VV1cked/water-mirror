@@ -184,7 +184,7 @@ function restoreState(state)
  if isfield(state,'plotComponent'), preferredComponent=state.plotComponent; else, preferredComponent=0; end
  set(metric,'Value',code);
  set(pair,'Value',1); set(tableView,'Data',cell(0,0),'ColumnName',{});
- colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx); grid(plotAx,'on');
+ clearPlot(); grid(plotAx,'on');
  set([pair,matButton,csvButton,angleRun],'Enable','off');
  if isempty(result)
     set(pair,'String',{'No data'});
@@ -305,7 +305,7 @@ function run(~,~)
  set([runButton,matButton,csvButton,pair,levels,angleRun,angleFill,angleMetric,metric,axesMode],'Enable','off');
  set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
  set(pair,'Value',1,'String',{'Calculating...'}); set(tableView,'Data',cell(0,0));
- colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx);
+ clearPlot();
  cleanup=onCleanup(@finish); %#ok<NASGU>
  timer=tic; lastUpdate=-Inf;
  try
@@ -361,15 +361,27 @@ function showStatus()
  if stale, msg=[msg sprintf('\nTank/sensors changed: showing previous snapshot.')]; end
  set(info,'String',msg);
 end
+function clearPlot()
+ % cla alone preserves children with HandleVisibility='off', including
+ % the auxiliary sample markers used by surfaces. They must not survive
+ % a change of metric, display units, series, axes or calibration result.
+ colorbar(plotAx,'off'); legend(plotAx,'off');
+ delete(allchild(plotAx));
+ cla(plotAx);
+ hold(plotAx,'off');
+ axis(plotAx,'normal'); view(plotAx,2);
+ set(plotAx,'Units','normalized','Position',[.38 .49 .56 .29], ...
+    'XLimMode','auto','YLimMode','auto','ZLimMode','auto','CLimMode','auto', ...
+    'XTickMode','auto','YTickMode','auto','ZTickMode','auto', ...
+    'XTickLabelMode','auto','YTickLabelMode','auto','ZTickLabelMode','auto');
+ xlabel(plotAx,''); ylabel(plotAx,''); zlabel(plotAx,''); title(plotAx,'');
+end
 function refresh(~,~)
  updatePlotControls();
  if isempty(result)||result.completedPairs==0||~ishandle(page), return; end
  clearSelection();
  c=result.curves(get(pair,'Value')); ids=result.sensorIDs; ns=numel(ids);
- colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx); hold(plotAx,'on');
- set(plotAx,'XLimMode','auto','YLimMode','auto','ZLimMode','auto','CLimMode','auto', ...
-    'Position',[.38 .49 .56 .29]);
- axis(plotAx,'normal'); view(plotAx,2); xlabel(plotAx,''); ylabel(plotAx,''); zlabel(plotAx,'');
+ clearPlot(); hold(plotAx,'on');
  x=100*c.volume/result.capacity; m=get(metric,'Value');
  if get(axesMode,'Value')>1
     showGrid(m); hold(plotAx,'off'); return;
@@ -467,7 +479,7 @@ function drawSeries(X,Y,z,names,label,isSurface,onPick)
             % Retain isolated samples and missing-neighbour boundaries.
             if any(good(:))
                 plot3(plotAx,X(good),Y(good),Z(good),'.','Color',color, ...
-                    'HandleVisibility','off','MarkerSize',8);
+                    'HandleVisibility','off','MarkerSize',8,'Tag','CalibrationSampleMarkers');
             end
         else
             h=plot3(plotAx,X(:),Y(:),Z(:),'.-','Color',color, ...
