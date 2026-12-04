@@ -48,7 +48,7 @@ for a=[-.71 0 .45]
 end
 % Rounded STL: exercise the exact GUI postprocess at the default pose,
 % plus near-empty cuts with no fully submerged surface triangles.
-root=fileparts(mfilename('fullpath'));
+root=fileparts(fileparts(mfilename('fullpath')));
 [pr,tr]=readTankSTL(fullfile(root,'examples','rounded_tank.stl'));
 rounded=prepareTankMesh(pr,tr);
 n=[-sin(20*pi/180);cos(20*pi/180)*sin(25*pi/180);cos(20*pi/180)*cos(25*pi/180)];

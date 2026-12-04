@@ -24,14 +24,19 @@ independent verification and validation for the intended application.
   to be required. The minimum supported MATLAB release has not been established.
 - Python 3 for regenerating the synthetic STL example (standard library only).
 - NumPy and SciPy only for the optional independent Python numerical validation.
-  Install with `python -m pip install -r requirements-validation.txt`.
+  Install with `python -m pip install -r tools/validation/requirements.txt`.
 
 MATLAB is proprietary and is not distributed with this project. NumPy and SciPy
 are separate BSD-licensed dependencies; their code is not bundled here.
 
 ## Run (MATLAB)
 
-The main application entry point is `run_water_mirror.m`. The old
+From the repository root (or with the root on the MATLAB path), launch the
+application with `run_water_mirror.m`. It registers the source directories
+for the current MATLAB session without changing the working directory or
+saving the MATLAB path. For direct use of numerical functions or previously
+exported function handles in a fresh session, run `setup_water_mirror` first.
+The old
 `demo_waterMirror` name remains a compatibility wrapper; the analytic
 `demo_waterMirror_boxes` example is unchanged. Its independent analytic
 footprint method requires a positive vertical normal component; its narrow
@@ -41,6 +46,9 @@ angle sliders are intentional and are not a limit of the mesh application.
 run_water_mirror                              % built-in stepped tank, 156 triangles
 run_water_mirror('examples/rounded_tank.stl')  % rounded elliptical tank, 1024 triangles
 run_water_mirror('tank.stl')                   % custom STL (coordinates in metres)
+run_water_mirror_tests                         % all regression tests, including GUI
+run_water_mirror_tests(false)                  % numerical/non-graphics tests only
+setup_water_mirror(true)                       % enable individual tests below
 test_waterMirror_mesh                          % numerical checks without GUI
 test_tankAttitude                              % configurable attitude axes and large angles
 test_tankInertiaCalibration                    % direction grid, reference angles and calibration
@@ -60,7 +68,35 @@ test_tankDisplayUnits                           % presentation unit factors
 test_tankAngularSlice                           % equal-volume angular comparison
 test_tankCalibrationPlotGrid                    % angle curves and volume-angle surfaces
 test_calibrationPlotPanel                       % GUI axes, surface and spacing smoke test
+test_repositoryLayout                          % path resolution outside the repository
 ```
+
+## Repository layout
+
+```text
+run_water_mirror.m          Application launcher
+setup_water_mirror.m        Session-local MATLAB path setup
+run_water_mirror_tests.m    Standalone regression test runner
+demo_waterMirror.m          Compatibility launcher
+src/
+  geometry/                 Mesh geometry, hydrostatic solvers and built-in tank
+  attitude/                 Roll/pitch frames and inertia directions
+  sensors/                  Sensor geometry, containment and readings
+  calibration/              Calibration, inverse, sensitivity and plot data
+  io/                       STL, project persistence and data/Workspace exports
+  ui/                       MATLAB application, controls and display helpers
+tests/                      MATLAB regression and graphics smoke tests
+examples/                   Analytic demo, STL example and its generator
+tools/validation/           Independent Python numerical validation
+```
+
+Source function names and signatures are unchanged; the launcher delegates to
+`src/ui/waterMirrorApp.m`. The low-level `planeSegment` helper is now in
+`src/sensors/` so tests outside the source directory can exercise it directly.
+Applications should use `mirrorSegment` for cavity-validated segment queries.
+The tests use paths relative to their own files, not the current directory.
+
+## Application overview
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
 reset angles, and iteration diagnostics. Select Both, ODE only, or Direct only.
@@ -541,7 +577,7 @@ from their stored completed normals when opened in the GUI.
 MATLAB/Octave were unavailable in the AI agent's authoring runtime. An earlier
 revision passed the MATLAB tests according to the project owner. The latest
 revision and its new GUI/plot tests have not been independently executed in that
-runtime; no particular MATLAB release or production accuracy is guaranteed. `validation_python.py` is an independently runnable Python
+runtime; no particular MATLAB release or production accuracy is guaranteed. `tools/validation/validation_python.py` is an independently runnable Python
 translation of the formulas and algorithms, compared with the analytic box clipping
 method (requires numpy and scipy). It tested 250 random plane sections, coplanar
 horizontal sections and 42 angle/fill combinations. For those cases the maximum

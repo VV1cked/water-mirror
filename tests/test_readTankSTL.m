@@ -1,6 +1,6 @@
 function test_readTankSTL
 % No built-in stlread or GUI needed.
-root=fileparts(mfilename('fullpath'));
+root=fileparts(fileparts(mfilename('fullpath')));
 [P,T]=readTankSTL(fullfile(root,'examples','rounded_tank.stl'));
 mesh=prepareTankMesh(P,T);
 assert(size(mesh.P,1)==514 && size(mesh.T,1)==1024);
