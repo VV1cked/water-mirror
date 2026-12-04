@@ -202,31 +202,39 @@ takes a snapshot of the current cavity and sensor configuration. For each
 angle pair it samples the exact STL volume and sensor readings at uniform h
 levels plus all sensor endpoint projections. This produces a nonuniform
 volume grid; no hydrostatic root solve or volume interpolation is used.
-The empty/full endpoints have exact volumes and 0/100% sensor readings,
-without pretending there is a physical mirror area or derivative there.
+The empty/full endpoints have exact volumes, 0/100% sensor readings and
+zero physical mirror area. Sensitivities use geometric section limits,
+not the displayed zero area at these endpoints.
 
 Stop is cooperative: it discards the unfinished angle pair and retains
 complete pairs. The popup selects a completed pair. The plot offers wet
 percentage, wet length, h versus volume, sensitivity dL/dV and active sensor
 count; the table contains raw samples. Lines between sample markers are only
 visual guides, not an interpolation model (especially for parallel sensors,
-which may jump). Sensitivity is local, calculated as L/(A*abs(n dot (P1-P0)))
-for partially wetted sensors; zero in saturated intervals and mathematically
-undefined at transitions, zero-area sections or the empty/full states. The GUI
-shows explicit N/A reasons rather than NaN; the raw numeric MAT values retain
-NaN and the version-2 sensitivityState array records 0=defined, 1=empty/full,
-2=zero area, 3=sensor transition. Unexpected nonfinite volumes, readings or
-regular sensitivities abort calibration rather than hiding a failure. Active count is
-the number of finite positive sensitivities, not a proof of inverse
-identifiability. Geometry and sensor edits mark existing results as a previous
+which may jump). Version 3 calculates both one-sided sensitivity limits with
+respect to volume. In an active interval the limit is L/(A_side*abs(n dot
+(P1-P0))); saturation gives zero. Section limits are computed using the
+oriented mesh (reverse normal for the left limit); for a flat volume
+interval the nearest varying branch is used. A genuine jump or vanishing
+section with nonzero slope can give an infinite limit, explicitly preserved.
+At projected vertex planes, area limits within 128 ulps of the squared mesh
+scale are treated as zero; positive regular sections retain their area.
+Vertex coincidences use a coordinate-scaled roundoff tolerance.
+The primary sensitivity is the right limit, except at full volume where
+the left limit is used. The MAT fields sensitivityLeft and sensitivityRight
+store both; NaN is reserved for a nonexistent side outside [0,capacity].
+The table labels absent sides N/A and infinite limits +/-Inf. The plot offers
+both sides separately; infinite values are omitted from finite plot axes.
+Active count counts finite positive primary sensitivities, not a proof of
+inverse identifiability. Geometry and sensor edits mark existing results as a previous
 snapshot; the interactive angle/volume sliders do not affect a calibration.
 
 Save MAT stores the full result including the original mesh, sensor endpoints,
 IDs, angle ranges, data and cancellation state. Save CSV writes one row per
 angle/level/sensor, including sensor coordinates, actual volume, wet length,
-fraction, sensitivity and completion metadata. Undefined area/sensitivity
-numeric fields are empty in CSV, with appended area_status and sensitivity_status
-columns. Zero remains a genuine numeric zero. Only completed angle pairs
+fraction, sensitivity and completion metadata. Area is numeric including zero;
+sensitivity_status identifies the selected side. The two appended limit
+columns are numeric (Inf allowed), blank only for a nonexistent side. Only completed angle pairs
 are exported. Data are session-local until exported. Limits: at most 200,000
 estimated levels and 2,000,000 estimated sensor readings per run.
 

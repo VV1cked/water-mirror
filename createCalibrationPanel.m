@@ -23,7 +23,7 @@ info=uicontrol(page,'Style','text','Units','normalized','Position',[.025 .65 .95
 pair=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.025 .595 .55 .045], ...
  'String',{'No data'},'Enable','off','Callback',@refresh);
 metric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.59 .595 .385 .045], ...
- 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors'},'Callback',@refresh);
+ 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right'},'Callback',@refresh);
 plotAx=axes('Parent',page,'Units','normalized','Position',[.13 .325 .80 .23]);
 grid(plotAx,'on');
 tableView=uitable(page,'Units','normalized','Position',[.025 .02 .95 .25], ...
@@ -127,11 +127,17 @@ function refresh(~,~)
     y=c.h; ylabel(plotAx,'h, m');
  elseif m==4
     y=c.sensitivity; ylabel(plotAx,'dL/dV, m/m^3');
+ elseif m==6
+    y=c.sensitivityLeft; ylabel(plotAx,'Left dL/dV, m/m^3');
+ elseif m==7
+    y=c.sensitivityRight; ylabel(plotAx,'Right dL/dV, m/m^3');
  else
     y=c.activeCount; ylabel(plotAx,'Active sensors');
  end
  % Samples, not a fitted model. Lines only guide the eye.
- if m==1||m==2||m==4
+ if any(m==[1 2 4 6 7])
+    % Infinite limits remain in the table/export, not on finite axes.
+    y(isinf(y))=NaN;
     plot(plotAx,x,y,'.-'); names=arrayfun(@(k)sprintf('S%d',k),ids,'UniformOutput',false);
     legend(plotAx,names,'Location','best');
  else
@@ -141,7 +147,7 @@ function refresh(~,~)
  if m==1, ylim(plotAx,[0 100]); end
  title(plotAx,sprintf('alpha=%+.4g, beta=%+.4g deg',c.alphaDeg,c.betaDeg));
  hold(plotAx,'off');
- % Display explicit reasons instead of raw NaN for optional quantities.
+ % Display both one-sided limits and label absent sides.
  [columns,data]=calibrationTableData(c,result.capacity,ids);
  set(tableView,'ColumnName',columns,'Data',data);
 end

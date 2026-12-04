@@ -1,10 +1,8 @@
 function label = calibrationSensitivityStatus(code)
-% Stable text for presentation and CSV metadata (no commas).
+% Version 3: identify which admissible side defines primary sensitivity.
 switch code
-    case 0, label='defined';
-    case 1, label='N/A: empty/full';
-    case 2, label='N/A: zero area';
-    case 3, label='N/A: sensor transition';
+    case 0, label='right limit';
+    case 1, label='left limit';
     otherwise, error('calibrationSensitivityStatus:Code','Unknown sensitivity status.');
 end
 end
