@@ -14,7 +14,7 @@ else
   mesh=loadSTL(filename);
  end
 end
-refV=NaN; ref=[];
+refV=NaN; ref=[]; unitMode=1; u=tankDisplayUnits(unitMode); unitMenus={};
 f=figure('Name','Water mirror | surface mesh','NumberTitle','off', ...
  'Units','normalized','Position',[.03 .06 .94 .86],'Color',[.96 .96 .96]);
 right=uitabgroup('Parent',f,'Units','normalized','Position',[.015 .045 .97 .94],'Tag','WaterMirrorWorkspace');
@@ -41,7 +41,7 @@ modelInfo=uicontrol(workspace,'Style','text','Units','normalized','Position',[.0
 la=label(p,[.02 .82 .27 .12],''); lb=label(p,[.02 .67 .27 .12],''); lv=label(p,[.02 .52 .27 .12],'');
 a=slider(p,[.30 .83 .67 .10],-45,45,25); b=slider(p,[.30 .68 .67 .10],-45,45,20);
 v=slider(p,[.30 .53 .67 .10],0,mesh.capacity,min(.819,mesh.capacity));
-label(p,[.02 .36 .27 .12],'Volume, m^3'); ve=uicontrol(p,'Style','edit','Units','normalized','Position',[.30 .38 .30 .12],'Callback',@editVolume);
+volumeLabel=label(p,[.02 .36 .27 .12],'Volume, m^3'); ve=uicontrol(p,'Style','edit','Units','normalized','Position',[.30 .38 .30 .12],'Callback',@editVolume,'Tag','VolumeInput');
 cap=label(p,[.62 .36 .36 .12],'');
 label(p,[.02 .21 .27 .12],'Solver'); mode=uicontrol(p,'Style','popupmenu','Units','normalized','Position',[.30 .23 .67 .12], ...
  'String',{'Both','ODE only','Direct only'},'Callback',@update);
@@ -69,7 +69,7 @@ for entry={wall,lineO,lineD,cO,cD,gO,gD}
  obj=entry{1}; set(obj,'HitTest','off');
  if isprop(obj,'PickableParts'), set(obj,'PickableParts','none'); end
 end
-uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .945 .95 .045], ...
+sensorHeading=uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .945 .95 .045], ...
  'String','Sensor endpoints in tank coordinates (m). Edit the six coordinates.', ...
  'HorizontalAlignment','left');
 uicontrol(sensorControls,'Style','pushbutton','Units','normalized','Position',[.025 .89 .22 .05], ...
@@ -95,7 +95,7 @@ sensorTable=uitable(sensorControls,'Units','normalized','Position',[.025 .60 .95
  'CellEditCallback',@editSensor,'CellSelectionCallback',@selectSensor);
 sensorInfo=uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .49 .95 .10], ...
  'HorizontalAlignment','left','String','');
-uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .445 .95 .04], ...
+readingHeading=uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .445 .95 .04], ...
  'String','Readings: blue ODE / orange Direct; distances in metres.', ...
  'HorizontalAlignment','left');
 readingTable=uitable(sensorControls,'Units','normalized','Position',[.025 .02 .95 .42], ...
@@ -109,6 +109,12 @@ projectMenu=uimenu(f,'Label','Project');
 uimenu(projectMenu,'Label','Open...','Callback',@openProject,'Accelerator','O');
 uimenu(projectMenu,'Label','Save','Callback',@saveProject,'Accelerator','S');
 uimenu(projectMenu,'Label','Save As...','Callback',@saveProjectAs);
+unitsMenu=uimenu(f,'Label','Units','Tag','DisplayUnitsMenu');
+unitNames={'m / m^3','m / L','mm / m^3','mm / L'};
+for k=1:4
+ unitMenus{k}=uimenu(unitsMenu,'Label',unitNames{k},'Tag',sprintf('DisplayUnits%d',k),'Callback',@(~,~)changeUnits(k));
+end
+applyUnits(1);
 % Add only geometrically validated example sensors; custom meshes may
 % admit none of the generic candidates. The user can always enter endpoints.
 if isempty(startup)
@@ -123,6 +129,61 @@ if ~isempty(startup), savedState=captureProject(); dirty=false; end
 initialized=true; setProjectTitle();
 set(f,'CloseRequestFcn',@closeProject);
 
+function changeUnits(k)
+ if busy||calibrationIO.isRunning(), return; end
+ applyUnits(k);
+ syncSensorTable(); refreshSensors(); renderModelReadouts();
+end
+function applyUnits(k)
+ unitMode=k; u=tankDisplayUnits(k);
+ for j=1:numel(unitMenus)
+  if j==k, state='on'; else, state='off'; end
+  set(unitMenus{j},'Checked',state);
+ end
+ set(volumeLabel,'String',['Volume, ' u.volumeName]);
+ set(sensorHeading,'String',['Sensor endpoints in tank coordinates (' u.lengthName '). Edit the six coordinates.']);
+ set(readingHeading,'String',['Readings: blue ODE / orange Direct; distances in ' u.lengthName '.']);
+ set(sensorTable,'ColumnName',{'ID',['x0, ' u.lengthName],['y0, ' u.lengthName],['z0, ' u.lengthName], ...
+  ['x1, ' u.lengthName],['y1, ' u.lengthName],['z1, ' u.lengthName],'Geometry'});
+ set(readingTable,'ColumnName',{'ID','Method','State',['Wet, ' u.lengthName],'Wet, %', ...
+  ['Dry, ' u.lengthName],'t',['From P0, ' u.lengthName],['Intersection XYZ, ' u.lengthName], ...
+  ['Depth P0, ' u.lengthName],['Depth P1, ' u.lengthName],'Detail'});
+ calibrationIO.setUnits(k);
+end
+function renderModelReadouts()
+ target=get(v,'Value'); deg=[get(a,'Value');get(b,'Value')];
+ set(ve,'String',sprintf('%.17g',target*u.volume));
+ set(cap,'String',sprintf('Max %.7g %s',mesh.capacity*u.volume,u.volumeName));
+ set(modelInfo,'String',sprintf(['Tank geometry\n%d triangles\nCapacity: %.7g %s\n\n' ...
+  'Liquid volume: %.7g %s\nFill: %.2f%%\nAlpha: %+.2f deg\nBeta: %+.2f deg\n3D axes and diagnostics: SI'], ...
+  size(mesh.T,1),mesh.capacity*u.volume,u.volumeName,target*u.volume,u.volumeName,100*target/mesh.capacity,deg(1),deg(2)));
+ if target==0
+  set(massInfo,'String','Mass center: undefined (empty tank).'); return;
+ end
+ go=[get(gO,'XData');get(gO,'YData');get(gO,'ZData')];
+ gd=[get(gD,'XData');get(gD,'YData');get(gD,'ZData')];
+ if target==mesh.capacity
+  if all(isfinite(go)), g=go; else, g=gd; end
+  if all(isfinite(g)), msg=sprintf('Full tank G = [%+.7g %+.7g %+.7g] %s',g*u.length,u.lengthName);
+  else, msg='Full tank mass center unavailable; see Command Window.'; end
+ else
+  msg='';
+  names={'ODE','Direct'}; points={go,gd};
+  for k=1:2
+   if strcmp(sensorState{k},'disabled'), continue; end
+   g=points{k};
+   if all(isfinite(g))
+    msg=[msg sprintf('%s G = [%+.7g %+.7g %+.7g] %s\n',names{k},g*u.length,u.lengthName)];
+   else
+    msg=[msg sprintf('%s mass center unavailable; see Command Window.\n',names{k})];
+   end
+  end
+  if all(isfinite(go))&&all(isfinite(gd))
+   msg=[msg sprintf('Mass center difference: %.3e %s',norm(go-gd)*u.length,u.lengthName)];
+  end
+ end
+ set(massInfo,'String',msg);
+end
 function switchWorkspace(~,~)
  % Reparent the whole model panel including axes and legend; never clone
  % the graphics or create new solvers just to change workspace.
@@ -188,7 +249,7 @@ function project=captureProject()
   'nextSensorID',nextID,'anglesDeg',[get(a,'Value');get(b,'Value')], ...
   'volume',get(v,'Value'),'solver',get(mode,'Value'),'driftHistory',get(diag,'Value'), ...
   'showSensors',get(showSensors,'Value'),'history',get(history,'Value'), ...
-  'selectedTab',selected,'viewAngles',[az el],'calibration',calibrationIO.capture());
+  'selectedTab',selected,'viewAngles',[az el],'displayUnits',unitMode,'calibration',calibrationIO.capture());
 end
 function ok=saveProject(~,~)
  ok=false; if ~projectAvailable(), return; end
@@ -236,6 +297,7 @@ function applyProject(project,newMesh,newSensors)
  mesh=newMesh; sensors=newSensors; sensorXYZ=project.sensorXYZ;
  sensorIDs=project.sensorIDs; nextID=project.nextSensorID; selectedSensor=[];
  refV=NaN; ref=[];
+ applyUnits(project.displayUnits);
  syncSensorTable();
  set(v,'Value',0); set(v,'Max',mesh.capacity,'Value',project.volume);
  set(a,'Value',project.anglesDeg(1)); set(b,'Value',project.anglesDeg(2));
@@ -265,9 +327,9 @@ function resetAngles(~,~)
  set(a,'Value',0); set(b,'Value',0); update([],[]);
 end
 function editVolume(~,~)
- q=str2double(strrep(get(ve,'String'),',','.'));
+ q=str2double(strrep(get(ve,'String'),',','.'))/u.volume;
  if ~isreal(q)||~isfinite(q)||q<0||q>mesh.capacity+4*eps(mesh.capacity)
-  set(ve,'String',sprintf('%.17g',get(v,'Value'))); errordlg('Invalid target volume.'); return;
+  set(ve,'String',sprintf('%.17g',get(v,'Value')*u.volume)); errordlg('Invalid target volume.'); return;
  end
  set(v,'Value',min(q,mesh.capacity)); update([],[]);
 end
@@ -381,8 +443,9 @@ function unlock
   valid=sum([sensors.valid]);
   state='Ready';
   if any(strcmp(sensorState,'unavailable')), state='Solver unavailable: see diagnostics'; end
-  set(statusBar,'String',sprintf('%s | %.6g / %.6g m^3 (%.2f%%) | %d/%d valid sensors', ...
-   state,get(v,'Value'),mesh.capacity,100*get(v,'Value')/mesh.capacity,valid,numel(sensors)));
+  set(statusBar,'String',sprintf('%s | %.6g / %.6g %s (%.2f%%) | %d/%d valid sensors', ...
+   state,get(v,'Value')*u.volume,mesh.capacity*u.volume,u.volumeName,100*get(v,'Value')/mesh.capacity,valid,numel(sensors)));
+  renderModelReadouts();
  end
  refreshDirty();
 end
@@ -391,7 +454,7 @@ function syncSensorTable
  data=cell(count,8);
  if count>0
   data(:,1)=num2cell(sensorIDs);
-  data(:,2:7)=num2cell(sensorXYZ);
+  data(:,2:7)=num2cell(sensorXYZ*u.length);
   data(:,8)={sensors.status}.';
  end
  set(sensorTable,'Data',data);
@@ -447,10 +510,10 @@ function addParallel(~,~)
   s=sensors(selectedSensor); initial=s.p0.'; direction=(s.p1-s.p0).'/s.length; lengths=s.length;
  end
  answer=inputdlg({'Common direction dx dy dz (normalized automatically)', ...
-  'Start points x y z, one row per sensor (m); separate values by spaces', ...
-  'Length (m): one common value or one per start point'}, ...
+  ['Start points x y z, one row per sensor (' u.lengthName '); separate values by spaces'], ...
+  ['Length (' u.lengthName '): one common value or one per start point']}, ...
   'Add parallel sensors',[1 65;5 65;2 65], ...
-  {num2str(direction,17),strtrim(sprintf('%.17g %.17g %.17g\n',initial.')),num2str(lengths,17)});
+  {num2str(direction,17),strtrim(sprintf('%.17g %.17g %.17g\n',initial.'*u.length)),num2str(lengths*u.length,17)});
  if isempty(answer), return; end
  try
   dir=parseNumbers(answer{1});
@@ -462,7 +525,7 @@ function addParallel(~,~)
    if numel(q)~=3, error('Start row %d must contain exactly three coordinates.',k); end
    starts(k,:)=q;
   end
-  [xyz,prepared]=prepareParallelSensors(mesh,dir,starts,parseNumbers(answer{3}));
+  [xyz,prepared]=prepareParallelSensors(mesh,dir,starts/u.length,parseNumbers(answer{3})/u.length);
  catch err
   errordlg(err.message,'Parallel sensors'); return;
  end
@@ -512,7 +575,7 @@ function editSensor(~,event)
   syncSensorTable(); return;
  end
  % NaN (including blank cells) is an incomplete draft, not a sensor.
- sensorXYZ(row,col)=value; selectedSensor=row;
+ sensorXYZ(row,col)=value/u.length; selectedSensor=row;
  sensors(row)=prepareTankSensors(mesh,sensorXYZ(row,:));
  syncSensorTable(); calibrationChanged(); refreshSensors();
 end
@@ -529,10 +592,10 @@ function refreshSensors
    if strcmp(sensorState{k},'disabled'), continue; end
    if k==1, r=ro(j); name='ODE'; else, r=rd(j); name='Direct'; end
    point='--';
-   if all(isfinite(r.point)), point=sprintf('[%.6g %.6g %.6g]',r.point); end
-   data(end+1,:)={sensorIDs(j),name,r.status,number(r.wetLength), ...
-    number(100*r.wetFraction),number(r.dryLength),number(r.t), ...
-    number(r.distanceFromStart),point,number(r.depths(1)),number(r.depths(2)),r.detail}; %#ok<AGROW>
+   if all(isfinite(r.point)), point=sprintf('[%.6g %.6g %.6g]',r.point*u.length); end
+   data(end+1,:)={sensorIDs(j),name,r.status,number(r.wetLength*u.length), ...
+    number(100*r.wetFraction),number(r.dryLength*u.length),number(r.t), ...
+    number(r.distanceFromStart*u.length),point,number(r.depths(1)*u.length),number(r.depths(2)*u.length),r.detail}; %#ok<AGROW>
   end
  end
  set(readingTable,'Data',data);

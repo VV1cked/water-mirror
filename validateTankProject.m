@@ -20,6 +20,8 @@ validateattributes(p.volume,{'numeric'},{'real','finite','scalar','>=',0,'<=',me
 p.volume=min(double(p.volume),mesh.capacity);
 checkInteger(p.solver,1,3); checkInteger(p.history,1,2);
 checkInteger(p.driftHistory,0,1); checkInteger(p.showSensors,0,1);
+if ~isfield(p,'displayUnits'), p.displayUnits=1; end
+checkInteger(p.displayUnits,1,4);
 checkInteger(p.selectedTab,1,4); % 1 diagnostics, 2 sensors, 3 calibration, 4 model
 validateattributes(p.viewAngles,{'numeric'},{'real','finite','numel',2});
 p.anglesDeg=double(p.anglesDeg(:)); p.viewAngles=double(p.viewAngles(:).');
@@ -30,7 +32,7 @@ validateattributes(c.ranges,{'numeric'},{'real','size',[2 3]});
 if any(isinf(c.ranges(:)))||~ischar(c.levelsText)||size(c.levelsText,1)>1
     error('Invalid calibration settings.');
 end
-checkInteger(c.metric,1,13); checkInteger(c.stale,0,1);
+checkInteger(c.metric,1,14); checkInteger(c.stale,0,1);
 if isempty(c.result)
     checkInteger(c.pair,1,1); c.result=[]; c.stale=false;
 else

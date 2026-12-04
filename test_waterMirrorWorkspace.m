@@ -45,5 +45,15 @@ end
 set(selector,'Value',1); cb=get(selector,'Callback'); cb(selector,[]);
 assert(~any(strcmp(get(table,'RowName'),'>')));
 assert(isequaln(before,get(table,'Data')) && strcmp(titleBefore,get(f,'Name')));
-disp('Workspace switching and sensor selection smoke test passed.');
+% Units switch only affects display, and switching back restores SI.
+edit=findall(f,'Tag','VolumeInput'); baseVolume=str2double(get(edit,'String'));
+mm=findall(f,'Tag','DisplayUnits4'); cb=get(mm,'Callback'); cb(mm,[]);
+scaled=get(table,'Data');
+assert(max(max(abs(cell2mat(scaled(:,2:7))-1000*cell2mat(before(:,2:7)))))<1e-10);
+assert(abs(str2double(get(edit,'String'))-1000*baseVolume)<1e-9);
+assert(strcmp(titleBefore,get(f,'Name')));
+si=findall(f,'Tag','DisplayUnits1'); cb=get(si,'Callback'); cb(si,[]);
+assert(isequaln(before,get(table,'Data')));
+assert(str2double(get(edit,'String'))==baseVolume);
+disp('Workspace, selection and display units smoke test passed.');
 end

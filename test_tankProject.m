@@ -9,24 +9,24 @@ settings=struct('ranges',[0 15 15;0 0 1],'levelsText','5','metric',7, ...
 project=struct('format','water-mirror-project','version',1,'vertices',m.P, ...
     'faces',m.T,'sensorXYZ',xyz,'sensorIDs',ids,'nextSensorID',10, ...
     'anglesDeg',[12;-8],'volume',.4*m.capacity,'solver',3,'driftHistory',0, ...
-    'showSensors',1,'history',2,'selectedTab',4,'viewAngles',[30 20], ...
+    'showSensors',1,'history',2,'selectedTab',4,'viewAngles',[30 20],'displayUnits',4, ...
     'calibration',settings);
 name=[tempname '.mat']; cleanup=onCleanup(@()remove(name)); %#ok<NASGU>
 saveTankProject(name,project);
 [p,q,s]=loadTankProject(name);
 assert(isequaln(project,p)&&isequal(m.P,q.P)&&isequal(m.T,q.T)&&s.valid);
 assert(~tankProjectChanged(project,p));
-viewOnly=p; viewOnly.selectedTab=2; viewOnly.calibration.metric=13;
+viewOnly=p; viewOnly.selectedTab=2; viewOnly.calibration.metric=14; viewOnly.displayUnits=1;
 assert(~tankProjectChanged(project,viewOnly));
 changed=p; changed.volume=.5*m.capacity; assert(tankProjectChanged(project,changed));
 changed=p; changed.calibration.levelsText='7'; assert(tankProjectChanged(project,changed));
 changed=p; changed.calibration.result=[]; assert(tankProjectChanged(project,changed));
 assert(tankProjectChanged([],p));
 % Old version-3 calibration projects are upgraded without rerunning sensor calibration.
-old=project; old.calibration.result.version=3;
+old=rmfield(project,'displayUnits'); old.calibration.result.version=3;
 old.calibration.result.curves=rmfield(old.calibration.result.curves,'massCenter');
 p=validateTankProject(old);
-assert(p.calibration.result.version==4);
+assert(p.calibration.result.version==4 && p.displayUnits==1);
 assert(isequaln(p.calibration.result.curves(1).massCenter,cal.curves(1).massCenter) || ...
     max(max(abs(p.calibration.result.curves(1).massCenter(2:end,:)-cal.curves(1).massCenter(2:end,:))))<1e-12);
 % Save incomplete sensor drafts and preserve a stale calibration snapshot.

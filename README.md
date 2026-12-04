@@ -18,6 +18,8 @@ test_prepareParallelSensors                    % common-direction batch entry
 test_waterMirrorWorkspace                      % workspace graphics smoke test
 test_tankCalibrationCoverage                   % blind interval and coverage tests
 test_tankMassCenterMotion                       % centroid displacement analysis
+test_tankDisplayUnits                           % presentation unit factors
+test_tankAngularSlice                           % equal-volume angular comparison
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -346,13 +348,36 @@ zero. These are sample statistics, not extrema of a continuous model.
 The underlying massCenter data remain in existing project/MAT/CSV exports;
 no new calibration schema is needed.
 
+## Display units and angular slices
+
+The Units menu selects m or mm independently of m^3 or L. Volume entry,
+sensor endpoint and batch entry, model readouts, calibration tables and plots
+are converted at the presentation boundary. Area uses the square of the
+length factor and sensitivity uses the length factor divided by the volume
+factor. The 3D model axes, STL import, solver diagnostics and all saved
+numerical data (MAT, project and CSV) remain SI. Display units are saved
+as optional project metadata; older projects default to SI. Changing the
+display units alone does not mark the project dirty or rerun a solver.
+
+Angular slice at fill evaluates every completed angle pair at one requested
+fill percentage using meshLevel on the saved calibration geometry (to the existing solver's
+volume tolerance), not interpolation of unequal volume grids. Select the fill percentage and
+Evaluate angles; the selector chooses Gx/Gy/Gz or any sensor's wet percent.
+The scatter and table show calculated angle pairs only. Nonconvergent or
+nonregular levels are reported, not silently approximated. Empty centroid
+coordinates are unavailable. Stop retains evaluated rows; this derived
+analysis is session-local and can be recomputed from the saved calibration.
+A valid row opens Model at the target volume if the snapshot is current.
+The residual column remains explicitly in SI.
+
 ## Interface development priorities
 
 Workspace layout, mass-center calibration, common-direction batch sensor
 entry, table-to-model navigation and table-to-geometry highlighting are implemented.
 Unsaved change tracking and blind-zone analysis are implemented.
 Reverse sensor selection, plot-to-model navigation and sampled centroid
-motion analysis are implemented. Next priorities: units and angular analysis. Dragging sensor endpoints and recent projects are excluded
+motion analysis, display units and equal-volume angular analysis are implemented.
+Next priorities: runtime GUI verification, usability fixes and extended analysis. Dragging sensor endpoints and recent projects are excluded
 from the current plan. Analysis views and units may follow.
 
 ## Verification
