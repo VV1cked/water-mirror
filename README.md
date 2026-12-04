@@ -463,8 +463,13 @@ Choose one of five views:
 - Mass properties: center, displacement, distance and spatial trajectory.
 
 Export to Workspace creates a named MATLAB table or function handle in the
-base workspace (with overwrite confirmation). Choose Current slice or
-Full domain independently of the plotted axes. Tables retain numeric NaN/Inf,
+base workspace (with overwrite confirmation). The editable default name
+reflects the characteristic and selected series (e.g. sensorResponse,
+sensorResponse_S7, totalResponse, calibrationCurve, massCenter_X).
+Influence exports identify the selected sensor or Total, e.g.
+responseEnvelope_Total. Current slice adds Slice; table format adds Table
+(after Slice when both apply), e.g. totalResponseSliceTable. Choose Current
+slice or Full domain independently of the plotted axes. Tables retain numeric NaN/Inf,
 reference angles, volume and direction components for ordinary characteristics;
 inverse tables include open branch endpoints and actual event points.
 Full-domain response functions take scalar SI volume and all three unit

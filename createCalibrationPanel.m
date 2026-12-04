@@ -691,7 +691,8 @@ function exportWorkspace(~,~)
     answer=questdlg('Export the previous calibration snapshot?','Stale calibration','Export','Cancel','Cancel');
     if ~strcmp(answer,'Export'), return; end
  end
- answ=inputdlg('Workspace variable name:','Workspace export',1,{'tankCharacteristic'});
+ defaultName=tankWorkspaceName(get(metric,'Value'),preferredComponent,result.sensorIDs,scope,format);
+ answ=inputdlg('Workspace variable name:','Workspace export',1,{defaultName});
  if isempty(answ), return; end
  name=strtrim(answ{1});
  if ~isvarname(name), errordlg('Invalid MATLAB variable name.','Workspace export'); return; end

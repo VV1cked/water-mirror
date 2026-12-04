@@ -36,5 +36,27 @@ T=tankWorkspaceCharacteristic(cal,1,0,'Full domain','Table',opt);
 assert(istable(T)&&height(T)==cal.sampleCount&&all(ismember({'V_m3','Ix','Iy','Iz'},T.Properties.VariableNames)));
 T=tankWorkspaceCharacteristic(cal,17,0,'Full domain','Table',opt);
 assert(istable(T)&&all(ismember({'StartIncluded','EndIncluded'},T.Properties.VariableNames)));
+% Default names use the actual sensor ID, not its position in the list.
+ids=[7;42];
+assert(strcmp(tankWorkspaceName(1,0,ids,'Full domain','Function'),'sensorResponse'));
+assert(strcmp(tankWorkspaceName(1,2,ids,'Full domain','Function'),'sensorResponse_S42'));
+assert(strcmp(tankWorkspaceName(1,3,ids,'Current slice','Table'),'totalResponseSliceTable'));
+assert(strcmp(tankWorkspaceName(17,0,ids,'Full domain','Table'),'calibrationCurveTable'));
+assert(strcmp(tankWorkspaceName(19,3,ids,'Full domain','Function'),'responseEnvelope_Total'));
+assert(strcmp(tankWorkspaceName(12,2,ids,'Current slice','Function'),'massCenterDisplacement_YSlice'));
+% Every visible characteristic and format/scope combination produces a valid name.
+for m=[1:14 16:20]
+    components=0;
+    if any(m==[1 16 19 20]), components=0:3;
+    elseif any(m==[2 4 6 7]), components=0:2;
+    elseif any(m==[8 12]), components=0:3; end
+    for k=components
+        for scope={'Full domain','Current slice'}
+            for format={'Function','Table'}
+                assert(isvarname(tankWorkspaceName(m,k,ids,scope{1},format{1})));
+            end
+        end
+    end
+end
 disp('Summed signal and Workspace export tests passed.');
 end
