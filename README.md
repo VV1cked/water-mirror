@@ -44,6 +44,7 @@ run_water_mirror('tank.stl')                   % custom STL (coordinates in metr
 test_waterMirror_mesh                          % numerical checks without GUI
 test_tankAttitude                              % configurable attitude axes and large angles
 test_tankInertiaCalibration                    % direction grid, reference angles and calibration
+test_tankSumCalibration                        % weighted signal, inverse branches and workspace export
 test_readTankSTL                               % ASCII/binary STL reader checks
 test_mirrorSegment                             % segment and cavity containment checks
 test_meshContainsSegment                       % containment checks only
@@ -445,6 +446,64 @@ sensor readings. Roll/pitch are derived reference angles, with pitch in
 [-90,90] degrees and roll chosen as zero at the poles of that parameterization.
 Opening a valid row in Model applies an equivalent roll/pitch orientation.
 
+## Calibration views and Workspace export
+
+Choose one of five views:
+- Sensor response: all individual levels in percent and the Total signal,
+  defined as 100 * sum(wet lengths) / sum(full lengths), not the arithmetic
+  mean of individual percentages. All ten axis modes are available.
+- Inertia influence: family, min/max envelope, or deviation from the selected
+  nominal direction, in percentage points. Comparisons use a common actual
+  volume grid over completed directions and the selected individual or total signal.
+- Calibration curve: inverse characteristic by Total level only. Open
+  monotone branches and actual event points are separate; vertical branches
+  are ambiguous volume ranges and skipped signals are not interpolated.
+- Diagnostics: individual and total sensitivity, active count, blind zones,
+  mirror area, mirror offset, wet length and one-sided limits.
+- Mass properties: center, displacement, distance and spatial trajectory.
+
+Export to Workspace creates a named MATLAB table or function handle in the
+base workspace (with overwrite confirmation). Choose Current slice or
+Full domain independently of the plotted axes. Tables retain numeric NaN/Inf,
+reference angles, volume and direction components for ordinary characteristics;
+inverse tables include open branch endpoints and actual event points.
+Full-domain response functions take scalar SI volume and all three unit
+inertia components; a selected sensor/Total returns one value, All returns
+individual levels followed by Total. Other scalar characteristics use the
+same signature. The inverse takes Total level in percent and returns
+[Vmin Vmax] in cubic metres (equal bounds for unique volume, NaNs for no
+solution); an optional second output identifies attained bounds.
+
+```matlab
+% Example names entered in the export dialog:
+S = sensorResponse(0.5, 0, 0, -1);
+[V, included] = calibrationCurve(50, 0, 0, -1);
+```
+
+Exact geometry is the default evaluation method: it evaluates the immutable
+calibration snapshot for any unit direction within the calibrated bounds
+and volume range, without interpolating readings. Linear and PCHIP methods
+choose the nearest sampled direction by spherical angular distance and
+interpolate the monotone volume/plane-height relation, then evaluate the
+sensor laws (not a smoothed interpolation across sensor jumps). Inverse
+volume uses the same branch model and interpolation of V(h). Where repeated
+volumes prevent unique interpolation, the forward evaluator uses exact
+geometry. Nearest selects the nearest completed direction and volume sample
+for forward fields; the inverse still respects the geometric signal
+branches. These methods do not perform linear interpolation between
+different directions. Partial results restrict function queries to completed
+directions. Function handles depend on the project MATLAB functions being
+on the path; they capture the snapshot rather than the live UI.
+
+For a current slice, functions accept the variable axis or axes (volume
+in m^3, directional components dimensionless). A current inverse curve
+takes just the Total signal. Influence envelopes take volume only and
+return [min,max] over sampled directions; a current family/deviation
+returns one value per direction in snapshot order. Blind fraction accepts
+three direction components; blind-zone interval functions return
+[Vstart,Vend,responsive count]. No fit coefficients, extrapolation or
+multi-sensor inverse optimizer are provided.
+
 ## Calibration plot axes
 
 Select V, Ix, Iy, Iz, V-Ix, V-Iy, V-Iz, Ix-Iy, Ix-Iz or Iy-Iz.
@@ -458,7 +517,7 @@ directions at the same projected coordinates.
 All plot controls are grouped above the axes. Plots update automatically
 when relevant parameters change. Rebuild plot retries the current grid;
 Stop cancels calculation. All sensor/component series are shown by default,
-or select one in Series. Paired-component surfaces use triangulated visual
+or select one in Series (including Total for sensor response). Paired-component surfaces use triangulated visual
 facets over sampled projected directions; volume-component surfaces use a
 common volume grid. Missing/nonfinite samples are omitted from facets and
 reported in the table. These are visualization facets, not an interpolation

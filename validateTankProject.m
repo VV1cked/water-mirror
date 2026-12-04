@@ -34,7 +34,10 @@ validateattributes(c.ranges,{'numeric'},{'real','2d','ncols',3});
 if ~any(size(c.ranges,1)==[2 3])||any(isinf(c.ranges(:)))||~ischar(c.levelsText)||size(c.levelsText,1)>1
     error('Invalid calibration settings.');
 end
-checkInteger(c.metric,1,15); checkInteger(c.stale,0,1);
+checkInteger(c.metric,1,20); checkInteger(c.stale,0,1);
+if isfield(c,'calibratedRanges')&&~isempty(c.calibratedRanges)
+    validateattributes(c.calibratedRanges,{'numeric'},{'real','finite','size',[3 3]});
+end
 if isfield(c,'plotAxes'), checkInteger(c.plotAxes,1,10); end
 if isfield(c,'plotBranch')
     validateattributes(c.plotBranch,{'numeric'},{'real','finite','scalar'});

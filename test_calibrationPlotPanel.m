@@ -21,7 +21,7 @@ assert(numel(get(modes,'String'))==10);
 for k=1:10
  set(modes,'Value',k); cb=get(modes,'Callback'); cb(modes,[]);
  assert(~io.isRunning()&&~isempty(get(table,'Data')));
- assert(numel(findall(ax,'Tag','CalibrationSeries'))==2);
+ assert(numel(findall(ax,'Tag','CalibrationSeries'))==3);
  before=get(table,'Data'); set(series,'Value',3); cb=get(series,'Callback'); cb(series,[]);
  plotted=findall(ax,'Tag','CalibrationSeries'); assert(numel(plotted)==1&&strcmp(get(plotted,'DisplayName'),'S2'));
  assert(isequaln(before,get(table,'Data')));
@@ -53,6 +53,15 @@ before=io.capture(); axes=[-2;3]; io.setAxes(axes); after=io.capture();
 assert(~after.stale&&isequal(before.result.directions,after.result.directions));
 assert(isequaln(before.result.curves(1).wetLength,after.result.curves(1).wetLength));
 assert(isequal(after.result.attitudeAxes,axes));
+set(metric,'Value',1); cb=get(metric,'Callback'); cb(metric,[]);
+T=io.workspace('Full domain','Table','Exact');
+assert(istable(T)&&height(T)==r.sampleCount);
+f=io.workspace('Full domain','Function','Exact');
+y=f(.5,0,0,-1); assert(numel(y)==3&&max(abs(y-50))<1e-8);
+set(metric,'Value',17); cb=get(metric,'Callback'); cb(metric,[]);
+f=io.workspace('Full domain','Function','Exact'); bounds=f(50,0,0,-1);
+assert(max(abs(bounds-.5))<1e-8);
+assert(istable(io.workspace('Full domain','Table','Exact')));
 disp('Direction calibration plot panel smoke test passed.');
 function [m,x,i]=snapshot
  m=mesh; x=xyz; i=ids;

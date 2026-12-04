@@ -1,0 +1,40 @@
+function test_tankSumCalibration
+P=[0 0 0;1 0 0;1 1 0;0 1 0;0 0 1;1 0 1;1 1 1;0 1 1];
+F=[1 4 3 2;5 6 7 8;1 2 6 5;2 3 7 6;3 4 8 7;4 1 5 8];
+mesh=prepareTankMesh(P,[F(:,[1 2 3]);F(:,[1 3 4])]);
+xyz=[.5 .5 .1 .5 .5 .9;.2 .5 .4 .2 .5 .6];
+cal=calibrateTankDirections(mesh,xyz,[1;2],[0 0 -1;0 0 1],5);
+L=tankSensorLengths(cal); c=cal.curves(1); c.valid=true(size(c.volume));
+[z,names]=tankCalibrationPlotValues(c,1,[1;2],1,L);
+assert(strcmp(names{end},'Total')&&all(abs(z(:,3)-100*sum(c.wetLength,2)/sum(L))<1e-12));
+j=find(abs(c.volume-.25)<1e-12,1);
+assert(abs(z(j,3)-15)<1e-10&&abs(z(j,3)-mean(z(j,1:2)))>1);
+sensors=prepareTankSensors(mesh,xyz);
+q=tankSumCalibration(mesh,sensors,[0;0;1],c.h);
+[b,closed]=tankInvertSum(q,50); assert(max(abs(b-.5))<1e-12&&all(closed));
+[b,closed]=tankInvertSum(q,0); assert(max(abs(b-[0 .1]))<1e-12&&all(closed));
+% Parallel sensor gives a true step, not a fictitious inverse ramp.
+horizontal=prepareTankSensors(mesh,[.2 .5 .5 .8 .5 .5]);
+q=tankSumCalibration(mesh,horizontal,[0;0;1]);
+[b,closed]=tankInvertSum(q,0); assert(max(abs(b-[0 .5]))<1e-12&&closed(1)&&~closed(2));
+[b,closed]=tankInvertSum(q,100); assert(max(abs(b-[.5 1]))<1e-12&&all(closed));
+assert(all(isnan(tankInvertSum(q,50))));
+T=tankSumSegments(q); assert(height(T)==5&&all(T.SignalStart_pct==T.SignalEnd_pct));
+% Full-domain functions accept all 3 coordinates with both signs.
+opt=struct('ranges',[-1 1 1;-1 1 1;-1 1 1]);
+fn=tankWorkspaceCharacteristic(cal,1,0,'Full domain','Function',opt);
+assert(max(abs(fn(.25,0,0,-1)-[18.75 0 15]))<1e-8);
+assert(max(abs(fn(.25,0,0,1)-[18.75 0 15]))<1e-8);
+assert(numel(fn(.5,1,0,0))==3);
+for method={'Exact','Linear','PCHIP','Nearest'}
+ opt.method=method{1};
+ fn=tankWorkspaceCharacteristic(cal,17,0,'Full domain','Function',opt);
+ [b,closed]=fn(50,0,0,-1);
+ assert(max(abs(b-.5))<1e-8&&all(closed));
+end
+T=tankWorkspaceCharacteristic(cal,1,0,'Full domain','Table',opt);
+assert(istable(T)&&height(T)==cal.sampleCount&&all(ismember({'V_m3','Ix','Iy','Iz'},T.Properties.VariableNames)));
+T=tankWorkspaceCharacteristic(cal,17,0,'Full domain','Table',opt);
+assert(istable(T)&&all(ismember({'StartIncluded','EndIncluded'},T.Properties.VariableNames)));
+disp('Summed signal and Workspace export tests passed.');
+end
