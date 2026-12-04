@@ -3,7 +3,7 @@ function [markChanged,projectIO] = createCalibrationPanel(page,getSnapshot,showM
 % getSnapshot returns the current mesh, sensor coordinates and IDs.
 if nargin<3, showModel=[]; end
 if nargin<4, onChanged=@()[]; end
-result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[]; unitMode=1; u=tankDisplayUnits(unitMode); plotGrid=[]; preferredComponent=0;
+result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[]; unitMode=1; u=tankDisplayUnits(unitMode); plotGrid=[]; preferredComponent=0; selectedPair=1;
 settings=uipanel('Parent',page,'Title','Calibration settings','Units','normalized','Position',[.015 .02 .27 .96]);
 uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .91 .92 .07], ...
  'String','Angles (deg) and mirror sampling','HorizontalAlignment','left');
@@ -37,12 +37,16 @@ metric=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position
  'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory','Blind zones (intervals)','Blind fraction by angles','Mass center displacement','Mass center distance','Mirror area, m^2'},'Callback',@metricChanged,'Tag','CalibrationMetric');
 angleMetric=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.69 .54 .29 .23], ...
  'String',{'All'},'Callback',@componentChanged,'Tag','CalibrationComponent');
-pairLabel=uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.02 .31 .46 .18], ...
- 'String','Fixed angles (alpha, beta)','HorizontalAlignment','left');
+uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.02 .31 .21 .18], ...
+ 'String','Fixed alpha, deg','HorizontalAlignment','left');
+uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.25 .31 .23 .18], ...
+ 'String','Fixed beta, deg','HorizontalAlignment','left');
 uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.51 .31 .21 .18], ...
  'String','Fixed fill, %','HorizontalAlignment','left');
-pair=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.02 .06 .47 .23], ...
- 'String',{'No data'},'Enable','off','Callback',@pairChanged,'Tag','CalibrationFixedAngles');
+fixedAlpha=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.02 .06 .21 .23], ...
+ 'String',{'--'},'Enable','off','Callback',@fixedAngleChanged,'Tag','CalibrationFixedAlpha');
+fixedBeta=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.25 .06 .23 .23], ...
+ 'String',{'--'},'Enable','off','Callback',@fixedAngleChanged,'Tag','CalibrationFixedBeta');
 angleFill=uicontrol(plotSettings,'Style','edit','Units','normalized','Position',[.51 .06 .20 .23], ...
  'String','50','TooltipString','Target fill, %','Callback',@angularInputChanged,'Tag','CalibrationFixedFill');
 angleRun=uicontrol(plotSettings,'Style','pushbutton','Units','normalized','Position',[.73 .06 .25 .23], ...
@@ -77,9 +81,52 @@ function axesChanged(~,~)
  if any(get(metric,'Value')==[9 10 11]), set(axesMode,'Value',1); end
  updatePlot();
 end
-function pairChanged(~,~)
- if running, return; end
+function fixedAngleChanged(src,~)
+ if running||isempty(result)||result.completedPairs==0, return; end
+ values=get(src,'UserData'); j=get(src,'Value');
+ if isempty(values)||j>numel(values), return; end
+ a=[result.curves.alphaDeg]; b=[result.curves.betaDeg];
+ old=result.curves(selectedPair);
+ if src==fixedAlpha
+    candidates=find(a==values(j));
+    preferred=candidates(b(candidates)==old.betaDeg);
+ else
+    candidates=find(b==values(j));
+    preferred=candidates(a(candidates)==old.alphaDeg);
+ end
+ if isempty(candidates), return; end
+ if isempty(preferred), selectedPair=candidates(1);
+ else, selectedPair=preferred(1); end
  updatePlot();
+end
+function syncFixedAngles(mode,m,hasData)
+ % Persist a completed curve index; expose each fixed angle separately.
+ if ~hasData
+    set([fixedAlpha,fixedBeta],'Value',1,'String',{'--'},'UserData',[],'Enable','off');
+    return;
+ end
+ a=[result.curves.alphaDeg]; b=[result.curves.betaDeg];
+ c=result.curves(selectedPair);
+ useA=any(mode==[1 3 5])&&m~=11;
+ useB=any(mode==[1 2 4])&&m~=11;
+ av=unique(a); bv=unique(b);
+ if useA&&useB
+    % For partial calibration, beta choices must exist at chosen alpha.
+    bv=unique(b(a==c.alphaDeg));
+ end
+ syncAngle(fixedAlpha,av,c.alphaDeg,useA);
+ syncAngle(fixedBeta,bv,c.betaDeg,useB);
+end
+function syncAngle(control,values,current,used)
+ if ~used
+    set(control,'Value',1,'String',{'--'},'UserData',[],'Enable','off');
+    return;
+ end
+ names=arrayfun(@(v)sprintf('%+.15g',v),values(:).','UniformOutput',false);
+ j=find(values==current,1);
+ if isempty(j), error('Selected calibration angle is not available.'); end
+ set(control,'Value',1,'String',names,'UserData',values);
+ set(control,'Value',j,'Enable',onOff(~running));
 end
 function metricChanged(~,~)
  if running, return; end
@@ -102,7 +149,7 @@ function updatePlot()
         plotGrid=[]; refresh([],[]); return;
     end
  end
- pairIndex=get(pair,'Value');
+ pairIndex=selectedPair;
  same=~isempty(plotGrid)&&plotGrid.mode==mode;
  if same&&any(mode==[2 3 6]), same=plotGrid.fill==fill; end
  if same&&any(mode==[2 4])
@@ -122,11 +169,7 @@ function updatePlotControls()
  set(axesMode,'Enable',onOff(scalar&&~running));
  set(angleFill,'Enable',onOff(scalar&&any(mode==[2 3 6])&&~running));
  set(angleRun,'Enable',onOff(scalar&&mode>1&&hasData&&~running));
- set(pair,'Enable',onOff(hasData&&mode~=6&&m~=11&&~running));
- if mode==2||mode==4, set(pairLabel,'String','Fixed beta (from angle pair)');
- elseif mode==3||mode==5, set(pairLabel,'String','Fixed alpha (from angle pair)');
- elseif mode==6||m==11, set(pairLabel,'String','No fixed angles');
- else, set(pairLabel,'String','Fixed angles (alpha, beta)'); end
+ syncFixedAngles(mode,m,hasData);
  names={};
  if hasData&&any(m==[1 2 4 6 7])
     names=arrayfun(@(k)sprintf('S%d',k),result.sensorIDs(:).','UniformOutput',false);
@@ -159,12 +202,12 @@ function evaluateAngles(~,~)
  running=true; stopped=false; plotGrid=[]; clearSelection();
  clearPlot(); set(tableView,'Data',cell(0,0),'ColumnName',{});
  title(plotAx,'Calculating plot grid...');
- set([angleRun,angleFill,angleMetric,runButton,matButton,csvButton,pair,levels,metric,axesMode],'Enable','off');
+ set([angleRun,angleFill,angleMetric,runButton,matButton,csvButton,fixedAlpha,fixedBeta,levels,metric,axesMode],'Enable','off');
  set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
  cleanup=onCleanup(@finishAngles); %#ok<NASGU>
  timer=tic; last=-Inf;
  try
-    plotGrid=tankCalibrationPlotGrid(result,mode,get(pair,'Value'),fill,@tick);
+    plotGrid=tankCalibrationPlotGrid(result,mode,selectedPair,fill,@tick);
  catch err
     if ishandle(page)
         refresh([],[]); errordlg(err.message,'Plot');
@@ -199,7 +242,7 @@ function state=captureState()
  if running, error('Stop calibration before saving the project.'); end
  code=get(metric,'Value'); if code==14, code=15; end
  state=struct('ranges',get(ranges,'Data'),'levelsText',get(levels,'String'), ...
-    'metric',code,'pair',get(pair,'Value'),'result',result,'stale',stale, ...
+    'metric',code,'pair',selectedPair,'result',result,'stale',stale, ...
     'plotAxes',get(axesMode,'Value'),'fixedFillText',get(angleFill,'String'),'plotComponent',preferredComponent);
 end
 function restoreState(state)
@@ -217,22 +260,16 @@ function restoreState(state)
  set(angleMetric,'Value',1,'String',{'All'});
  if isfield(state,'plotComponent'), preferredComponent=state.plotComponent; else, preferredComponent=0; end
  set(metric,'Value',code);
- set(pair,'Value',1); set(tableView,'Data',cell(0,0),'ColumnName',{});
+ selectedPair=1; set(tableView,'Data',cell(0,0),'ColumnName',{});
  clearPlot(); grid(plotAx,'on');
- set([pair,matButton,csvButton,angleRun],'Enable','off');
+ set([fixedAlpha,fixedBeta,matButton,csvButton,angleRun],'Enable','off');
  if isempty(result)
-    set(pair,'String',{'No data'});
     set(info,'String','Set angles and run. All sensors must be valid.');
  elseif result.completedPairs==0
-    set(pair,'String',{'No completed pairs'}); showStatus();
+    showStatus();
  else
-    names=cell(result.completedPairs,1);
-    for k=1:numel(names)
-        c=result.curves(k);
-        names{k}=sprintf('alpha=%+.6g, beta=%+.6g deg',c.alphaDeg,c.betaDeg);
-    end
-    set(pair,'String',names,'Value',state.pair);
-    set([pair,matButton,csvButton,angleRun],'Enable','on');
+    selectedPair=state.pair;
+    set([matButton,csvButton],'Enable','on');
     showStatus(); updatePlot();
  end
  updatePlotControls();
@@ -241,7 +278,7 @@ end
 function selectRow(~,event)
  if running||isempty(result)||result.completedPairs==0, return; end
  if isempty(event.Indices), clearSelection(); return; end
- c=result.curves(get(pair,'Value')); j=event.Indices(1,1);
+ c=result.curves(selectedPair); j=event.Indices(1,1);
  m=get(metric,'Value');
  if get(axesMode,'Value')>1
     if isempty(plotGrid)||j>numel(plotGrid.valid)||~plotGrid.valid(j), clearSelection(); return; end
@@ -251,11 +288,11 @@ function selectRow(~,event)
     return;
  end
  if m==11
-    if j<=numel(result.curves), set(pair,'Value',j); set(metric,'Value',10); refresh([],[]); end
+    if j<=numel(result.curves), selectedPair=j; set(metric,'Value',10); refresh([],[]); end
     return;
  end
  if m==10
-    q=coverage(get(pair,'Value')).intervals;
+    q=coverage(selectedPair).intervals;
     if j<1||j>size(q,1), return; end
     set(selectionInfo,'String',sprintf('Interval %.7g to %.7g %s; open midpoint',q(j,1)*u.volume,q(j,2)*u.volume,u.volumeName));
  else
@@ -266,7 +303,7 @@ function selectRow(~,event)
  if ~stale&&~isempty(showModel), set(showButton,'Enable','on'); end
 end
 function chooseSample(j)
- c=result.curves(get(pair,'Value'));
+ c=result.curves(selectedPair);
  if j<1||j>numel(c.volume), return; end
  selectedRow=j;
  set(selectionInfo,'String',sprintf('Sample %d | V=%.7g %s | h=%.7g %s',j,c.volume(j)*u.volume,u.volumeName,c.h(j)*u.length,u.lengthName));
@@ -276,7 +313,7 @@ function pickSample(src,~)
  if running||isempty(result)||~strcmp(get(ancestor(page,'figure'),'SelectionType'),'normal'), return; end
  m=get(metric,'Value');
  if any(m==[9 10 11])||get(axesMode,'Value')>1, return; end
- c=result.curves(get(pair,'Value'));
+ c=result.curves(selectedPair);
  point=get(plotAx,'CurrentPoint');
  xx=get(src,'XData'); yy=get(src,'YData');
  xx=xx(:); yy=yy(:);
@@ -302,9 +339,9 @@ function openSample(~,~)
     if isempty(plotGrid)||selectedRow>numel(plotGrid.valid)||~plotGrid.valid(selectedRow), return; end
     j=selectedRow; showModel(plotGrid.alpha(j),plotGrid.beta(j),plotGrid.volume(j)); return;
  end
- c=result.curves(get(pair,'Value'));
+ c=result.curves(selectedPair);
  if get(metric,'Value')==10
-    q=coverage(get(pair,'Value')).intervals;
+    q=coverage(selectedPair).intervals;
     volume=q(selectedRow,1)+(q(selectedRow,2)-q(selectedRow,1))/2;
  else
     volume=c.volume(selectedRow);
@@ -336,9 +373,9 @@ function run(~,~)
     errordlg(err.message,'Calibration settings'); return;
  end
  running=true; stopped=false; stale=false; result=[]; coverage=[]; plotGrid=[]; clearSelection();
- set([runButton,matButton,csvButton,pair,levels,angleRun,angleFill,angleMetric,metric,axesMode],'Enable','off');
+ set([runButton,matButton,csvButton,fixedAlpha,fixedBeta,levels,angleRun,angleFill,angleMetric,metric,axesMode],'Enable','off');
  set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
- set(pair,'Value',1,'String',{'Calculating...'}); set(tableView,'Data',cell(0,0));
+ selectedPair=1; syncFixedAngles(1,1,false); set(tableView,'Data',cell(0,0));
  clearPlot();
  cleanup=onCleanup(@finish); %#ok<NASGU>
  timer=tic; lastUpdate=-Inf;
@@ -350,16 +387,7 @@ function run(~,~)
     return;
  end
  if ~ishandle(page), return; end
- if result.completedPairs>0
-    names=cell(result.completedPairs,1);
-    for k=1:numel(names)
-        c=result.curves(k);
-        names{k}=sprintf('alpha=%+.6g, beta=%+.6g deg',c.alphaDeg,c.betaDeg);
-    end
-    set(pair,'String',names,'Value',1);
- else
-    set(pair,'String',{'No completed pairs'},'Value',1);
- end
+ selectedPair=1;
  showStatus(); refresh([],[]);
  % Finish the calibration before starting a derived grid calculation.
  % A Stop request must not silently launch another calculation.
@@ -387,7 +415,7 @@ function finish()
  set([runButton,levels,metric],'Enable','on'); set(ranges,'ColumnEditable',true(1,3));
  set(stopButton,'Enable','off');
  if ~isempty(result)&&result.completedPairs>0
-    set([pair,matButton,csvButton,angleRun],'Enable','on');
+    set([matButton,csvButton],'Enable','on');
  end
  updatePlotControls(); onChanged();
 end
@@ -418,7 +446,7 @@ function refresh(~,~)
  updatePlotControls();
  if isempty(result)||result.completedPairs==0||~ishandle(page), return; end
  clearSelection();
- c=result.curves(get(pair,'Value')); ids=result.sensorIDs; ns=numel(ids);
+ c=result.curves(selectedPair); ids=result.sensorIDs; ns=numel(ids);
  clearPlot(); hold(plotAx,'on');
  x=100*c.volume/result.capacity; m=get(metric,'Value');
  if get(axesMode,'Value')>1
@@ -546,7 +574,7 @@ end
 function showCoverage(m)
  if isempty(coverage), coverage=tankCalibrationCoverage(result); end
  if m==10
-    q=coverage(get(pair,'Value')); rows=q.intervals;
+    q=coverage(selectedPair); rows=q.intervals;
     edges=100*[rows(:,1);rows(end,2)]/result.capacity;
     stairs(plotAx,edges,[rows(:,3);rows(end,3)],'LineWidth',1.8);
     blind=rows(rows(:,3)==0,1:2);

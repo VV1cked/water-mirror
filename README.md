@@ -407,11 +407,12 @@ at the target volume if the snapshot is current.
 ## Calibration plot axes
 
 Select V, Alpha, Beta, V - Alpha, V - Beta or Alpha - Beta in Plot axes.
-V uses the original calibrated volume samples for the selected pair.
-Alpha and Beta use the fixed fill percentage and the other angle from the
-selected pair. V-angle surfaces use the original number of levels on a
-common uniform fill grid, fixing the other angle. Alpha-Beta uses fixed
-fill. All plot controls are grouped above the axes in Plot settings.
+V uses the original calibrated volume samples at the independently selected
+fixed alpha and beta. Alpha and Beta use fixed fill and the other angle.
+V-angle surfaces use a common uniform fill grid, fixing the other angle.
+Alpha-Beta uses fixed fill. Separate Fixed alpha and Fixed beta selectors
+offer completed calibration angles; only relevant parameters are enabled.
+All plot controls are grouped above the axes in Plot settings.
 The grid updates automatically after a change of axes, fixed fill or
 relevant fixed angle, including for mirror area. Rebuild plot retries or
 recomputes the current grid; Stop cancels a running calculation. Choose

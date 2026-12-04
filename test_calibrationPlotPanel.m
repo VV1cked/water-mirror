@@ -14,7 +14,7 @@ metric=findall(page,'Tag','CalibrationMetric');
 assert(numel(get(modes,'String'))==6);
 series=findall(page,'Tag','CalibrationComponent');
 settings=findall(page,'Tag','CalibrationPlotSettings');
-for tag={'CalibrationPlotAxes','CalibrationMetric','CalibrationComponent','CalibrationFixedAngles','CalibrationFixedFill','CalibrationBuildPlot'}
+for tag={'CalibrationPlotAxes','CalibrationMetric','CalibrationComponent','CalibrationFixedAlpha','CalibrationFixedBeta','CalibrationFixedFill','CalibrationBuildPlot'}
     assert(get(findall(page,'Tag',tag{1}),'Parent')==settings);
 end
 for k=1:6
@@ -70,7 +70,7 @@ saved=io.capture(); assert(saved.metric==15&&saved.plotAxes==6&&saved.plotCompon
 % Mirror area is a scalar field available in every axis mode. No rebuild
 % button may be needed after changing axes, fill or the fixed angle.
 fill=findall(page,'Tag','CalibrationFixedFill');
-pair=findall(page,'Tag','CalibrationFixedAngles');
+alpha=findall(page,'Tag','CalibrationFixedAlpha'); beta=findall(page,'Tag','CalibrationFixedBeta');
 for k=1:6
     set(modes,'Value',k); cb=get(modes,'Callback'); cb(modes,[]);
     plotted=findall(ax,'Tag','CalibrationSeries');
@@ -85,13 +85,30 @@ for k=1:6
         d=get(table,'Data'); assert(all(cell2mat(d(:,4))==0)&&all(cell2mat(d(:,5))==0));
         set(fill,'String','50'); cb(fill,[]);
     end
-    if any(k==[2 3 4 5])
-        set(pair,'Value',1); cb=get(pair,'Callback'); cb(pair,[]);
-        d=get(table,'Data');
-        if any(k==[2 4]), fixed=2; else, fixed=1; end
-        assert(all(cell2mat(d(:,fixed))==-10));
-        set(pair,'Value',5); cb(pair,[]);
-        d=get(table,'Data'); assert(all(cell2mat(d(:,fixed))==0));
+    if any(k==[2 4])
+        assert(strcmp(get(alpha,'Enable'),'off')&&strcmp(get(beta,'Enable'),'on'));
+        fixed=2; angle=beta;
+    elseif any(k==[3 5])
+        assert(strcmp(get(alpha,'Enable'),'on')&&strcmp(get(beta,'Enable'),'off'));
+        fixed=1; angle=alpha;
+    elseif k==1
+        assert(strcmp(get(alpha,'Enable'),'on')&&strcmp(get(beta,'Enable'),'on'));
+        set(alpha,'Value',3); cb=get(alpha,'Callback'); cb(alpha,[]);
+        set(beta,'Value',1); cb=get(beta,'Callback'); cb(beta,[]);
+        st=io.capture(); c=r.curves(st.pair);
+        assert(c.alphaDeg==10&&c.betaDeg==-10);
+        set(alpha,'Value',2); cb=get(alpha,'Callback'); cb(alpha,[]);
+        set(beta,'Value',2); cb=get(beta,'Callback'); cb(beta,[]);
+        continue;
+    else
+        assert(strcmp(get(alpha,'Enable'),'off')&&strcmp(get(beta,'Enable'),'off'));
+        continue;
+    end
+    assert(isequal(get(angle,'UserData'),[-10 0 10]));
+    for j=[1 3 2]
+        set(angle,'Value',j); cb=get(angle,'Callback'); cb(angle,[]);
+        d=get(table,'Data'); expected=-10+(j-1)*10;
+        assert(all(cell2mat(d(:,fixed))==expected));
     end
 end
 % Invalid draft fill must not display a previous surface as new data.
@@ -101,6 +118,17 @@ set(fill,'String','50'); cb(fill,[]);
 assert(numel(findall(ax,'Tag','CalibrationSeries'))==1);
 % Loading a project with an angular view rebuilds that plot automatically.
 io.restore(saved); assert(~isempty(findall(ax,'Type','surface')));
+% Partial calibration: beta choices for V-alpha must include all completed
+% beta values, even if they are missing at the previously selected alpha.
+partial=saved; partial.plotAxes=4; partial.pair=4;
+partial.result.curves=partial.result.curves(1:4);
+partial.result.completedPairs=4; partial.result.cancelled=true;
+io.restore(partial);
+assert(strcmp(get(beta,'Enable'),'on')&&isequal(get(beta,'UserData'),[-10 0 10]));
+set(beta,'Value',3); cb=get(beta,'Callback'); cb(beta,[]);
+d=get(table,'Data'); assert(all(cell2mat(d(:,2))==10));
+assert(any(strcmp(d(:,end),'Angle not calibrated')));
+io.restore(saved);
 % Legacy angular metric still restores as a two-angle plot.
 state.metric=14; io.restore(state); assert(get(modes,'Value')==6&&get(metric,'Value')==8);
 assert(~isempty(findall(ax,'Type','surface')));
