@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the project."
+title: "Water mirror"
+type: software
+authors:
+  - name: "Water mirror project"
+repository-code: "https://github.com/VV1cked/water-mirror"
+license: Apache-2.0
+abstract: "Experimental AI-agent-developed software for hydrostatic tank analysis, liquid-level sensor simulation, calibration and center-of-mass evaluation using triangulated cavity boundaries."
+keywords:
+  - hydrostatics
+  - tank calibration
+  - free surface
+  - liquid-level sensors
+  - MATLAB

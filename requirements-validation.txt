@@ -1,0 +1,3 @@
+# Optional independent numerical validation (not required by the MATLAB GUI).
+numpy
+scipy

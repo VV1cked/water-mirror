@@ -1,4 +1,33 @@
-# Water mirror — triangulated tank
+# Water mirror
+
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
+Water mirror is an experimental engineering tool for hydrostatic analysis of
+tanks described by triangulated cavity surfaces. It calculates liquid levels,
+simulates linear level sensors, builds calibration characteristics and evaluates
+the liquid center of mass for different tank orientations and fill volumes.
+The numerical methods integrate over the boundary without a volumetric mesh.
+
+**AI-generated project:** This project was implemented entirely by an AI agent
+under human direction, including the mathematical algorithms, source code,
+MATLAB interface, tests, documentation and demonstration geometry.
+
+**Maintenance status:** This is a completed experimental prototype, provided
+as-is. Active development is not planned. Issues and contributions are welcome,
+but there is no commitment to respond, review, merge changes or provide support.
+Do not rely on this software for safety-critical engineering decisions without
+independent verification and validation for the intended application.
+
+## Requirements
+
+- MATLAB for the application and MATLAB tests; no additional toolbox is intended
+  to be required. The minimum supported MATLAB release has not been established.
+- Python 3 for regenerating the synthetic STL example (standard library only).
+- NumPy and SciPy only for the optional independent Python numerical validation.
+  Install with `python -m pip install -r requirements-validation.txt`.
+
+MATLAB is proprietary and is not distributed with this project. NumPy and SciPy
+are separate BSD-licensed dependencies; their code is not bundled here.
 
 ## Run (MATLAB)
 
@@ -396,20 +425,12 @@ The old Angular slice at fill project metric opens the Alpha-Beta view
 with mass center selected; mirror area is a new scalar characteristic.
 Extra space below the axes keeps the labels away from the table controls.
 
-## Interface development priorities
-
-Workspace layout, mass-center calibration, common-direction batch sensor
-entry, table-to-model navigation and table-to-geometry highlighting are implemented.
-Unsaved change tracking and blind-zone analysis are implemented.
-Reverse sensor selection, plot-to-model navigation and sampled centroid
-motion analysis, display units and equal-volume angular analysis are implemented.
-Next priorities: runtime GUI verification, usability fixes and extended analysis. Dragging sensor endpoints and recent projects are excluded
-from the current plan. Analysis views and units may follow.
-
 ## Verification
 
-MATLAB/Octave were unavailable in the authoring runtime. The MATLAB tests and GUI
-have not been executed. `validation_python.py` is an independently runnable Python
+MATLAB/Octave were unavailable in the AI agent's authoring runtime. An earlier
+revision passed the MATLAB tests according to the project owner. The latest
+revision and its new GUI/plot tests have not been independently executed in that
+runtime; no particular MATLAB release or production accuracy is guaranteed. `validation_python.py` is an independently runnable Python
 translation of the formulas and algorithms, compared with the analytic box clipping
 method (requires numpy and scipy). It tested 250 random plane sections, coplanar
 horizontal sections and 42 angle/fill combinations. For those cases the maximum
@@ -417,3 +438,14 @@ volume error was 1.58e-10 m^3 (direct) and 1.58e-7 m^3 (SciPy RK45), maximum h
 agreement error 1.13e-6 m, maximum direct calls 11. These are not MATLAB timings or
 MATLAB test results. The MATLAB test includes an inner-void geometry and complementary
 volume checks in addition to the ODE comparison.
+
+## License and contributions
+
+The repository is made available under the [Apache License 2.0](LICENSE).
+The license covers the project source, documentation, tests and synthetic
+demonstration geometry to the extent that rights exist and can be licensed.
+Third-party software remains subject to its own terms.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the lightweight contribution policy,
+[CITATION.cff](CITATION.cff) for citation metadata and [CHANGELOG.md](CHANGELOG.md)
+for release notes.

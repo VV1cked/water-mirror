@@ -1,0 +1,27 @@
+# Local MATLAB projects, exports and recovery files
+*.mat
+*.csv
+*.asv
+*.m~
+*.slxc
+*.autosave
+# Local tank geometry; keep the synthetic bundled example
+*.stl
+*.STL
+!examples/rounded_tank.stl
+# Local working directories and Python environments
+output/
+outputs/
+results/
+projects/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
