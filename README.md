@@ -12,6 +12,7 @@ test_mirrorSegment                             % segment and cavity containment 
 test_meshContainsSegment                       % containment checks only
 test_tankSensors                               % sensor validation and readouts
 test_calibrateTank                             % calibration, cancellation and CSV
+test_drawTankSensors                           % hidden graphics cleanup regression
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -165,7 +166,8 @@ intersection coordinates and signed endpoint depths (positive below the mirror).
 The grey line is the complete valid sensor; blue solid and orange dashed portions
 are the wetted lengths for ODE and Direct. Circles and squares denote unique
 surface intersections; labels S1, S2, ... identify sensors. The Show in 3D
-checkbox hides only the drawings. In Both mode the two sets of results may
+checkbox hides only the drawings. Each redraw clears all prior sensor graphics
+(including objects with hidden handles) from their dedicated group. In Both mode the two sets of results may
 overlap. At empty/full fill there is no intersection, but valid sensors read
 0%/100%. A coplanar sensor follows the closed wet half-space convention; no
 unique intersection or positive physical immersion depth is implied.
