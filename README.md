@@ -8,6 +8,7 @@ demo_waterMirror('examples/rounded_tank.stl')  % rounded elliptical tank, 1024 t
 demo_waterMirror('tank.stl')                   % custom STL (coordinates in metres)
 test_waterMirror_mesh                          % numerical checks without GUI
 test_readTankSTL                               % ASCII/binary STL reader checks
+test_mirrorSegment                             % free-surface/segment geometry checks
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -88,6 +89,41 @@ very ill-conditioned STL geometry may require additional robustness work.
 
 `demo_waterMirror_boxes` is the previous analytic geometry example; the mass-center
 visualization is in the main mesh-based demo (including its built-in stepped tank).
+
+
+## Free surface relative to an arbitrary segment
+
+```matlab
+p0 = [.5; .4; 0];
+p1 = [.5; .4; .9];
+n = [0;0;1];
+sol = meshLevel(mesh,n,.4*mesh.capacity);
+assert(sol.converged && isfinite(sol.h));
+r = mirrorSegment(n,sol.h,p0,p1);
+% For the ODE result use mirrorSegment(ode.nFinal,ode.hFinal,p0,p1).
+```
+
+The function intersects a **finite** 3-D segment with the existing plane, not
+with the tank walls. It needs no STL mesh or additional solver calls.
+The result contains `status` (crossing, touching, coplanar, below, above),
+`t` in [0,1], `point` (3x1), `distanceFromStart`, `signedDistances`
+(positive above the surface), `depths` (positive below), `endpointSide`
+(-1 below, 0 on, +1 above), `length`, `wetInterval` in segment parameter
+coordinates, `wetLength`, `dryLength`, `wetFraction`, and `tolerance`.
+No unique intersection gives NaN for t, point and distanceFromStart.
+For a nonzero coplanar segment, the full segment lies on the boundary of
+the closed wet half-space; its wetLength is its length, not a positive
+physical immersion depth. A zero-length segment on the plane is a touching
+point (t=0); wetFraction is NaN for any zero-length segment. No wet points
+gives wetInterval=[NaN NaN]. An optional fifth argument sets the absolute
+distance tolerance in metres; the default is 16 ulps at the coordinate/offset
+scale. Classification snaps distances within tolerance to zero, while the
+returned signed distances are raw. Points close to the plane may therefore
+be classified as touching within tolerance.
+A finite plane is required: empty/full tank states from meshLevel have
+h=NaN and should be handled separately by the caller. For an actual immersed
+sensor the segment should lie inside the liquid cavity; this API does not
+test containment. No graphical controls were added for this standalone API.
 
 ## Verification
 
