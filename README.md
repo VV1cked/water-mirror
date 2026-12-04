@@ -38,9 +38,10 @@ A mass-center failure does not invalidate an already drawn free surface. The GUI
 reports the failed stage; the Command Window prints the original exception,
 source stack and resolved geometry function paths. If an old copy shadows the
 updated files, use `which meshGeometry -all` and `which meshMassCenter -all`.
-The full-window workspaces are **Model**, **Sensors**, **Calibration**, and
-**Solver diagnostics**. Model opens initially. Model and Sensors share a single
-3D panel; the other workspaces use the full width. Calibration has settings at
+The workspaces are **Model**, **Calibration**, and **Solver diagnostics**.
+Model opens initially and uses the former Sensors layout: the 3D view and
+model controls on the left, sensor geometry and readings tables on the right.
+The model graphics remain permanently attached to Model. Calibration has settings at
 left and plots/table at right. Select a calibration table row and use Show
 selected sample in Model to apply its actual volume and angles (disabled for
 stale results). Selecting a sensor table row highlights its geometry without
@@ -162,12 +163,12 @@ edge half-spaces, not exact Euclidean distance to the triangle. Narrow gaps
 within numerical tolerance can be accepted; ill-conditioned winding numbers
 or unresolvable parameter gaps raise diagnostic errors. The test assumes a
 valid oriented watertight manifold surface, as elsewhere in the model.
-See the Sensors tab for interactive placement and readings.
+See the Model tab for interactive placement and readings.
 
 
 ## Interactive level sensors
 
-The Sensors tab lets you add and delete any number of ideal linear sensors and
+The Model tab lets you add and delete any number of ideal linear sensors and
 edit their six endpoint coordinates (metres in the tank frame). Add sensor
 creates an incomplete row; fill in all six cells. Select a row before Delete
 selected. Add examples tries three vertical segments at 20%, 50%, 80% of the
@@ -283,8 +284,8 @@ A self-contained version-1 project MAT file includes:
 - original triangle vertices/faces in metres (no external STL dependency);
 - sensor coordinates, stable IDs, next ID and incomplete sensor drafts;
 - angles, actual volume, solver selection, drift diagnostics and sensor visibility;
-- selected tab, history selector and 3D viewing angles (old tab indices are
-  retained; Model uses index 4);
+- selected tab, history selector and 3D viewing angles (1 diagnostics,
+  2 combined Model, 3 calibration; legacy index 4 also opens Model);
 - calibration input settings, selected curve/metric and the full version-4
   calibration snapshot, including stopped runs and stale results.
 
@@ -333,7 +334,7 @@ not a noise threshold or a proof of joint volume/angle identifiability.
 ## Selection and center-of-mass analysis
 
 Click a sensor segment, label or readout marker in the 3D view to select its
-stable ID and open Sensors. The selected-sensor list and table row marker
+stable ID and select the sensor in Model. The selected-sensor list and table row marker
 (>) stay synchronized. Selecting is not editing; no solver is rerun. Disable
 camera rotation/pan tools to select individual graphic objects.
 

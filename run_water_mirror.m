@@ -19,12 +19,11 @@ f=figure('Name','Water mirror | surface mesh','NumberTitle','off', ...
  'Units','normalized','Position',[.03 .06 .94 .86],'Color',[.96 .96 .96]);
 right=uitabgroup('Parent',f,'Units','normalized','Position',[.015 .045 .97 .94],'Tag','WaterMirrorWorkspace');
 modelPage=uitab('Parent',right,'Title','Model','Tag','ModelPage');
-sensorPage=uitab('Parent',right,'Title','Sensors','Tag','SensorsPage');
 calibrationPage=uitab('Parent',right,'Title','Calibration','Tag','CalibrationPage');
 solverPage=uitab('Parent',right,'Title','Solver diagnostics','Tag','DiagnosticsPage');
-workspace=uipanel('Parent',modelPage,'Units','normalized','Position',[.015 .02 .97 .96], ...
+workspace=uipanel('Parent',modelPage,'Units','normalized','Position',[.01 .02 .44 .96], ...
  'BorderType','none','Tag','SharedModelWorkspace');
-ax=axes('Parent',workspace,'Units','normalized','Position',[.35 .25 .61 .69],'Tag','TankAxes'); hold(ax,'on'); grid(ax,'on'); axis(ax,'equal'); view(ax,3);
+ax=axes('Parent',workspace,'Units','normalized','Position',[.13 .51 .81 .43],'Tag','TankAxes'); hold(ax,'on'); grid(ax,'on'); axis(ax,'equal'); view(ax,3);
 xlabel(ax,'x, m'); ylabel(ax,'y, m'); zlabel(ax,'z, m'); title(ax,'Tank coordinates | free-surface contours');
 wall=patch('Parent',ax,'Vertices',mesh.P,'Faces',mesh.T,'FaceColor',[.65 .67 .7], ...
  'FaceAlpha',.12,'EdgeColor',[.6 .6 .6],'EdgeAlpha',.18);
@@ -33,11 +32,9 @@ cO=plot3(ax,NaN,NaN,NaN,'bo','MarkerFaceColor','b'); cD=plot3(ax,NaN,NaN,NaN,'+'
 gO=plot3(ax,NaN,NaN,NaN,'bd','MarkerFaceColor','b','MarkerSize',8);
 gD=plot3(ax,NaN,NaN,NaN,'s','Color',[.85 .3 .05],'MarkerSize',11,'LineWidth',1.8);
 legend(ax,[lineO,lineD,gO,gD],{'ODE surface','Direct surface','ODE mass center','Direct mass center'},'Location','best');
-massInfo=uicontrol(workspace,'Style','text','Units','normalized','Position',[.32 .035 .66 .17], ...
+massInfo=uicontrol(workspace,'Style','text','Units','normalized','Position',[.035 .37 .94 .13], ...
  'HorizontalAlignment','left','FontName','FixedWidth','FontSize',10,'BackgroundColor',get(f,'Color'));
-p=uipanel(workspace,'Title','Angles, volume and method','Units','normalized','Position',[.015 .47 .29 .49]);
-modelInfo=uicontrol(workspace,'Style','text','Units','normalized','Position',[.02 .06 .28 .37], ...
- 'HorizontalAlignment','left','FontSize',11,'String','');
+p=uipanel(workspace,'Title','Angles, volume and method','Units','normalized','Position',[.02 .015 .96 .35]);
 la=label(p,[.02 .82 .27 .12],''); lb=label(p,[.02 .67 .27 .12],''); lv=label(p,[.02 .52 .27 .12],'');
 a=slider(p,[.30 .83 .67 .10],-45,45,25); b=slider(p,[.30 .68 .67 .10],-45,45,20);
 v=slider(p,[.30 .53 .67 .10],0,mesh.capacity,min(.819,mesh.capacity));
@@ -48,7 +45,7 @@ label(p,[.02 .21 .27 .12],'Solver'); mode=uicontrol(p,'Style','popupmenu','Units
 reset=uicontrol(p,'Style','pushbutton','Units','normalized','Position',[.02 .04 .28 .12],'String','Reset angles','Callback',@resetAngles);
 loadButton=uicontrol(p,'Style','pushbutton','Units','normalized','Position',[.32 .04 .28 .12],'String','Load STL','Callback',@importMesh);
 diag=uicontrol(p,'Style','checkbox','Units','normalized','Position',[.62 .04 .37 .12],'String','ODE drift history','Value',1,'Callback',@update);
-sensorControls=uipanel('Parent',sensorPage,'Units','normalized','Position',[.46 .02 .53 .96], ...
+sensorControls=uipanel('Parent',modelPage,'Units','normalized','Position',[.46 .02 .53 .96], ...
  'BorderType','none');
 statusBar=uicontrol(f,'Style','text','Units','normalized','Position',[.018 .006 .965 .033], ...
  'HorizontalAlignment','left','String','Ready','Tag','WaterMirrorStatus');
@@ -101,10 +98,9 @@ readingHeading=uicontrol(sensorControls,'Style','text','Units','normalized','Pos
 readingTable=uitable(sensorControls,'Units','normalized','Position',[.025 .02 .95 .42], ...
  'ColumnName',{'ID','Method','State','Wet, m','Wet, %','Dry, m','t','From P0, m','Intersection XYZ, m','Depth P0, m','Depth P1, m','Detail'}, ...
  'ColumnWidth',{40 62 100 74 66 74 62 86 180 85 85 180}, ...
- 'RowName',[],'ColumnEditable',false(1,12));
+ 'RowName',[],'ColumnEditable',false(1,12),'Tag','SensorReadings');
 odeData=[]; directData=[]; busy=false;
 [calibrationChanged,calibrationIO]=createCalibrationPanel(calibrationPage,@calibrationSnapshot,@showCalibrationPoint,@refreshDirty);
-set(right,'SelectionChangedFcn',@switchWorkspace);
 projectMenu=uimenu(f,'Label','Project');
 uimenu(projectMenu,'Label','Open...','Callback',@openProject,'Accelerator','O');
 uimenu(projectMenu,'Label','Save','Callback',@saveProject,'Accelerator','S');
@@ -120,7 +116,7 @@ applyUnits(1);
 if isempty(startup)
  insertExamples();
  set(right,'SelectedTab',modelPage);
- switchWorkspace([],[]);
+
  update([],[]);
 else
  applyProject(startup,mesh,startupSensors);
@@ -151,12 +147,10 @@ function applyUnits(k)
  calibrationIO.setUnits(k);
 end
 function renderModelReadouts()
- target=get(v,'Value'); deg=[get(a,'Value');get(b,'Value')];
+ target=get(v,'Value');
  set(ve,'String',sprintf('%.17g',target*u.volume));
  set(cap,'String',sprintf('Max %.7g %s',mesh.capacity*u.volume,u.volumeName));
- set(modelInfo,'String',sprintf(['Tank geometry\n%d triangles\nCapacity: %.7g %s\n\n' ...
-  'Liquid volume: %.7g %s\nFill: %.2f%%\nAlpha: %+.2f deg\nBeta: %+.2f deg\n3D axes and diagnostics: SI'], ...
-  size(mesh.T,1),mesh.capacity*u.volume,u.volumeName,target*u.volume,u.volumeName,100*target/mesh.capacity,deg(1),deg(2)));
+
  if target==0
   set(massInfo,'String','Mass center: undefined (empty tank).'); return;
  end
@@ -184,32 +178,13 @@ function renderModelReadouts()
  end
  set(massInfo,'String',msg);
 end
-function switchWorkspace(~,~)
- % Reparent the whole model panel including axes and legend; never clone
- % the graphics or create new solvers just to change workspace.
- selected=get(right,'SelectedTab');
- if selected==modelPage
-  if get(workspace,'Parent')~=modelPage, set(workspace,'Parent',modelPage); end
-  set(workspace,'Position',[.015 .02 .97 .96],'Visible','on');
-  set(p,'Position',[.015 .47 .29 .49]); set(modelInfo,'Position',[.02 .06 .28 .37],'Visible','on');
-  set(ax,'Position',[.35 .25 .61 .69]); set(massInfo,'Position',[.32 .035 .66 .17]);
- elseif selected==sensorPage
-  if get(workspace,'Parent')~=sensorPage, set(workspace,'Parent',sensorPage); end
-  set(workspace,'Position',[.01 .02 .44 .96],'Visible','on');
-  set(p,'Position',[.02 .015 .96 .35]); set(modelInfo,'Visible','off');
-  set(ax,'Position',[.13 .51 .81 .43]); set(massInfo,'Position',[.035 .37 .94 .13]);
- else
-  % Calibration and diagnostics occupy the entire window.
-  set(workspace,'Visible','off');
- end
-end
 function showCalibrationPoint(alpha,beta,volume)
  if busy, return; end
  if ~isfinite(volume)||volume<0||volume>mesh.capacity+4*eps(mesh.capacity)
   errordlg('Invalid calibration volume for current geometry.','Calibration'); return;
  end
  set(a,'Value',alpha); set(b,'Value',beta); set(v,'Value',min(volume,mesh.capacity));
- set(right,'SelectedTab',modelPage); switchWorkspace([],[]);
+ set(right,'SelectedTab',modelPage);
  update([],[]);
 end
 function setProjectTitle()
@@ -241,7 +216,7 @@ function tf=projectAvailable()
  if ~tf, errordlg('Stop the active calculation before opening or saving a project.','Project'); end
 end
 function project=captureProject()
- tabs=[solverPage sensorPage calibrationPage modelPage]; % stable saved indices
+ tabs=[solverPage modelPage calibrationPage]; % stable original indices 1..3
  selected=find(tabs==get(right,'SelectedTab'),1);
  [az,el]=view(ax);
  project=struct('format','water-mirror-project','version',1, ...
@@ -310,9 +285,10 @@ function applyProject(project,newMesh,newSensors)
  % update chooses the history based on solver mode; restore the saved
  % selector afterwards so the saved view is reproduced.
  set(history,'Value',project.history); showHistory([],[]);
- tabs=[solverPage sensorPage calibrationPage modelPage]; % stable saved indices
+ % Both legacy Sensors (2) and legacy Model (4) restore the merged Model.
+ tabs=[solverPage modelPage calibrationPage modelPage];
  set(right,'SelectedTab',tabs(project.selectedTab));
- switchWorkspace([],[]);
+
 end
 function [m,xyz,ids]=calibrationSnapshot
  m=mesh; xyz=sensorXYZ; ids=sensorIDs;
@@ -357,7 +333,7 @@ function update(~,~)
  set(la,'String',sprintf('alpha: %+.2f deg',deg(1))); set(lb,'String',sprintf('beta: %+.2f deg',deg(2)));
  set(lv,'String',sprintf('Fill: %.3f %%',100*target/mesh.capacity)); set(ve,'String',sprintf('%.17g',target));
  set(cap,'String',sprintf('Max %.7g m^3',mesh.capacity));
- set(modelInfo,'String',sprintf('Tank geometry\n%d triangles\nCapacity: %.7g m^3\n\nLiquid volume: %.7g m^3\nFill: %.2f%%\nAlpha: %+.2f deg\nBeta: %+.2f deg',size(mesh.T,1),mesh.capacity,target,100*target/mesh.capacity,deg(1),deg(2)));
+
  clearPlot(lineO,cO); clearPlot(lineD,cD); setPoint(gO,nan(3,1)); setPoint(gD,nan(3,1));
  odeData=[]; directData=[]; go=nan(3,1); gd=nan(3,1); massText='';
  set(massInfo,'String','');
@@ -556,7 +532,7 @@ function selectFromModel(id)
  row=find(sensorIDs==id,1);
  if isempty(row), return; end
  selectedSensor=row;
- set(right,'SelectedTab',sensorPage); switchWorkspace([],[]);
+ set(right,'SelectedTab',modelPage);
  refreshSensorGraphics();
 end
 function deleteSensor(~,~)

@@ -22,7 +22,7 @@ checkInteger(p.solver,1,3); checkInteger(p.history,1,2);
 checkInteger(p.driftHistory,0,1); checkInteger(p.showSensors,0,1);
 if ~isfield(p,'displayUnits'), p.displayUnits=1; end
 checkInteger(p.displayUnits,1,4);
-checkInteger(p.selectedTab,1,4); % 1 diagnostics, 2 sensors, 3 calibration, 4 model
+checkInteger(p.selectedTab,1,4); % 1 diagnostics, 2 Model, 3 calibration, legacy 4 Model
 validateattributes(p.viewAngles,{'numeric'},{'real','finite','numel',2});
 p.anglesDeg=double(p.anglesDeg(:)); p.viewAngles=double(p.viewAngles(:).');
 c=p.calibration;

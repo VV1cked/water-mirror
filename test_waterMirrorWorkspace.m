@@ -7,27 +7,27 @@ f=run_water_mirror;
 closeFigure=onCleanup(@()delete(f)); %#ok<NASGU>
 tabs=findall(f,'Tag','WaterMirrorWorkspace');
 model=findall(f,'Tag','ModelPage');
-sensors=findall(f,'Tag','SensorsPage');
 cal=findall(f,'Tag','CalibrationPage');
 diag=findall(f,'Tag','DiagnosticsPage');
 workspace=findall(f,'Tag','SharedModelWorkspace');
 ax=findall(f,'Tag','TankAxes');
 assert(numel(ax)==1 && get(workspace,'Parent')==model);
-callback=get(tabs,'SelectionChangedFcn');
+assert(numel(get(tabs,'Children'))==3 && isempty(findall(f,'Tag','SensorsPage')));
+assert(get(tabs,'SelectedTab')==model);
+coords=findall(f,'Tag','SensorCoordinates');
+readings=findall(f,'Tag','SensorReadings');
+assert(numel(coords)==1 && numel(readings)==1);
+assert(ancestor(coords,'uitab')==model && ancestor(readings,'uitab')==model);
+assert(isequal(get(workspace,'Position'),[.01 .02 .44 .96]));
 for j=1:3
-    for target=[sensors cal diag model]
-        set(tabs,'SelectedTab',target); callback(tabs,[]);
+    for target=[cal diag model]
+        set(tabs,'SelectedTab',target);
         assert(numel(findall(f,'Tag','TankAxes'))==1);
-        assert(get(ax,'Parent')==workspace);
-        if target==model||target==sensors
-            assert(get(workspace,'Parent')==target && strcmp(get(workspace,'Visible'),'on'));
-        else
-            assert(strcmp(get(workspace,'Visible'),'off'));
-        end
+        assert(get(ax,'Parent')==workspace && get(workspace,'Parent')==model);
     end
 end
 % Synchronize table and explicit selection list without changing project data.
-set(tabs,'SelectedTab',sensors); callback(tabs,[]);
+set(tabs,'SelectedTab',model);
 selector=findall(f,'Tag','SensorSelector'); table=findall(f,'Tag','SensorCoordinates');
 group=findall(f,'Tag','TankSensorGraphics');
 before=get(table,'Data'); titleBefore=get(f,'Name');
@@ -55,5 +55,23 @@ assert(strcmp(titleBefore,get(f,'Name')));
 si=findall(f,'Tag','DisplayUnits1'); cb=get(si,'Callback'); cb(si,[]);
 assert(isequaln(before,get(table,'Data')));
 assert(str2double(get(edit,'String'))==baseVolume);
+% Both historic workspace codes still open the combined Model.
+m=steppedTankMesh;
+settings=struct('ranges',[0 0 1;0 0 1],'levelsText','5','metric',1, ...
+    'pair',1,'result',[],'stale',false);
+project=struct('format','water-mirror-project','version',1,'vertices',m.P, ...
+    'faces',m.T,'sensorXYZ',zeros(0,6),'sensorIDs',zeros(0,1),'nextSensorID',1, ...
+    'anglesDeg',[0;0],'volume',0,'solver',3,'driftHistory',0,'showSensors',1, ...
+    'history',2,'selectedTab',2,'viewAngles',[30 20],'displayUnits',1,'calibration',settings);
+name=[tempname '.mat']; fileCleanup=onCleanup(@()delete(name)); %#ok<NASGU>
+for code=[2 4]
+    project.selectedTab=code; saveTankProject(name,project);
+    loaded=run_water_mirror(name);
+    loadedCleanup=onCleanup(@()delete(loaded));
+    loadedTabs=findall(loaded,'Tag','WaterMirrorWorkspace');
+    assert(get(loadedTabs,'SelectedTab')==findall(loaded,'Tag','ModelPage'));
+    assert(numel(get(loadedTabs,'Children'))==3);
+    clear loadedCleanup
+end
 disp('Workspace, selection and display units smoke test passed.');
 end
