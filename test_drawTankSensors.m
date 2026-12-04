@@ -27,6 +27,11 @@ for i=1:20
     assert(sum(strcmp(get(objects,'Type'),'line'))==10);
     assert(ishandle(other));
 end
+% Selected sensor is highlighted without adding graphic objects.
+drawTankSensors(group,s,ids,ro,rd,true,2);
+objects=allchild(group); assert(numel(objects)==12);
+lines=objects(strcmp(get(objects,'Type'),'line'));
+assert(sum(cell2mat(get(lines,'LineWidth'))==5.5)==1);
 % Hide must remove every object, including hidden handles.
 drawTankSensors(group,s,ids,ro,rd,false);
 assert(isempty(allchild(group)) && ishandle(other));

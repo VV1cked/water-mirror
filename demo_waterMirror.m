@@ -1,4 +1,4 @@
-function demo_waterMirror(filename)
+function f = demo_waterMirror(filename)
 % Interactive comparison for an oriented closed STL internal cavity.
 % demo_waterMirror                 built-in stepped tank
 % demo_waterMirror('tank.stl')     STL coordinates must be in metres
@@ -17,7 +17,14 @@ end
 refV=NaN; ref=[];
 f=figure('Name','Water mirror | surface mesh','NumberTitle','off', ...
  'Units','normalized','Position',[.03 .06 .94 .86],'Color',[.96 .96 .96]);
-ax=axes('Parent',f,'Position',[.06 .50 .43 .46]); hold(ax,'on'); grid(ax,'on'); axis(ax,'equal'); view(ax,3);
+right=uitabgroup('Parent',f,'Units','normalized','Position',[.015 .045 .97 .94],'Tag','WaterMirrorWorkspace');
+modelPage=uitab('Parent',right,'Title','Model','Tag','ModelPage');
+sensorPage=uitab('Parent',right,'Title','Sensors','Tag','SensorsPage');
+calibrationPage=uitab('Parent',right,'Title','Calibration','Tag','CalibrationPage');
+solverPage=uitab('Parent',right,'Title','Solver diagnostics','Tag','DiagnosticsPage');
+workspace=uipanel('Parent',modelPage,'Units','normalized','Position',[.015 .02 .97 .96], ...
+ 'BorderType','none','Tag','SharedModelWorkspace');
+ax=axes('Parent',workspace,'Units','normalized','Position',[.35 .25 .61 .69],'Tag','TankAxes'); hold(ax,'on'); grid(ax,'on'); axis(ax,'equal'); view(ax,3);
 xlabel(ax,'x, m'); ylabel(ax,'y, m'); zlabel(ax,'z, m'); title(ax,'Tank coordinates | free-surface contours');
 wall=patch('Parent',ax,'Vertices',mesh.P,'Faces',mesh.T,'FaceColor',[.65 .67 .7], ...
  'FaceAlpha',.12,'EdgeColor',[.6 .6 .6],'EdgeAlpha',.18);
@@ -26,9 +33,11 @@ cO=plot3(ax,NaN,NaN,NaN,'bo','MarkerFaceColor','b'); cD=plot3(ax,NaN,NaN,NaN,'+'
 gO=plot3(ax,NaN,NaN,NaN,'bd','MarkerFaceColor','b','MarkerSize',8);
 gD=plot3(ax,NaN,NaN,NaN,'s','Color',[.85 .3 .05],'MarkerSize',11,'LineWidth',1.8);
 legend(ax,[lineO,lineD,gO,gD],{'ODE surface','Direct surface','ODE mass center','Direct mass center'},'Location','best');
-massInfo=uicontrol(f,'Style','text','Units','normalized','Position',[.035 .40 .47 .095], ...
+massInfo=uicontrol(workspace,'Style','text','Units','normalized','Position',[.32 .035 .66 .17], ...
  'HorizontalAlignment','left','FontName','FixedWidth','FontSize',10,'BackgroundColor',get(f,'Color'));
-p=uipanel(f,'Title','Angles, volume and method','Position',[.025 .025 .48 .37]);
+p=uipanel(workspace,'Title','Angles, volume and method','Units','normalized','Position',[.015 .47 .29 .49]);
+modelInfo=uicontrol(workspace,'Style','text','Units','normalized','Position',[.02 .06 .28 .37], ...
+ 'HorizontalAlignment','left','FontSize',11,'String','');
 la=label(p,[.02 .82 .27 .12],''); lb=label(p,[.02 .67 .27 .12],''); lv=label(p,[.02 .52 .27 .12],'');
 a=slider(p,[.30 .83 .67 .10],-45,45,25); b=slider(p,[.30 .68 .67 .10],-45,45,20);
 v=slider(p,[.30 .53 .67 .10],0,mesh.capacity,min(.819,mesh.capacity));
@@ -39,52 +48,53 @@ label(p,[.02 .21 .27 .12],'Solver'); mode=uicontrol(p,'Style','popupmenu','Units
 reset=uicontrol(p,'Style','pushbutton','Units','normalized','Position',[.02 .04 .28 .12],'String','Reset angles','Callback',@resetAngles);
 loadButton=uicontrol(p,'Style','pushbutton','Units','normalized','Position',[.32 .04 .28 .12],'String','Load STL','Callback',@importMesh);
 diag=uicontrol(p,'Style','checkbox','Units','normalized','Position',[.62 .04 .37 .12],'String','ODE drift history','Value',1,'Callback',@update);
-right=uitabgroup('Parent',f,'Units','normalized','Position',[.52 .025 .46 .95]);
-solverPage=uitab('Parent',right,'Title','Solver statistics');
-sensorPage=uitab('Parent',right,'Title','Sensors');
-calibrationPage=uitab('Parent',right,'Title','Calibration');
-summary=uicontrol(solverPage,'Style','text','Units','normalized','Position',[.025 .67 .95 .30], ...
+sensorControls=uipanel('Parent',sensorPage,'Units','normalized','Position',[.46 .02 .53 .96], ...
+ 'BorderType','none');
+statusBar=uicontrol(f,'Style','text','Units','normalized','Position',[.018 .006 .965 .033], ...
+ 'HorizontalAlignment','left','String','Ready','Tag','WaterMirrorStatus');
+summary=uicontrol(solverPage,'Style','text','Units','normalized','Position',[.025 .05 .35 .91], ...
  'HorizontalAlignment','left','FontName','FixedWidth','FontSize',10,'BackgroundColor',get(f,'Color'));
-plotAx=axes('Parent',solverPage,'Position',[.14 .44 .77 .19]); grid(plotAx,'on');
-history=uicontrol(solverPage,'Style','popupmenu','Units','normalized','Position',[.025 .36 .95 .045], ...
+plotAx=axes('Parent',solverPage,'Position',[.45 .48 .52 .44]); grid(plotAx,'on');
+history=uicontrol(solverPage,'Style','popupmenu','Units','normalized','Position',[.40 .40 .57 .055], ...
  'String',{'ODE accepted steps','Direct evaluations'},'Callback',@showHistory);
-tab=uitable(solverPage,'Units','normalized','Position',[.025 .02 .95 .32],'RowName',[]);
+tab=uitable(solverPage,'Units','normalized','Position',[.40 .03 .57 .35],'RowName',[]);
 % The sensor coordinates are fixed in the tank frame, not world coordinates.
 sensorXYZ=zeros(0,6); sensorIDs=zeros(0,1); nextID=1; selectedSensor=[];
 sensors=prepareTankSensors(mesh,sensorXYZ);
 sensorN=[0;0;1]; sensorH=[NaN NaN]; sensorState={'unavailable','unavailable'};
 sensorGroup=hggroup('Parent',ax);
-uicontrol(sensorPage,'Style','text','Units','normalized','Position',[.025 .945 .95 .045], ...
+uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .945 .95 .045], ...
  'String','Sensor endpoints in tank coordinates (m). Edit the six coordinates.', ...
  'HorizontalAlignment','left');
-uicontrol(sensorPage,'Style','pushbutton','Units','normalized','Position',[.025 .89 .22 .05], ...
+uicontrol(sensorControls,'Style','pushbutton','Units','normalized','Position',[.025 .89 .22 .05], ...
  'String','Add sensor','Callback',@addSensor);
-uicontrol(sensorPage,'Style','pushbutton','Units','normalized','Position',[.255 .89 .24 .05], ...
+uicontrol(sensorControls,'Style','pushbutton','Units','normalized','Position',[.255 .89 .24 .05], ...
  'String','Delete selected','Callback',@deleteSensor);
-uicontrol(sensorPage,'Style','pushbutton','Units','normalized','Position',[.505 .89 .23 .05], ...
+uicontrol(sensorControls,'Style','pushbutton','Units','normalized','Position',[.505 .89 .23 .05], ...
  'String','Add examples','Callback',@addExamples);
-showSensors=uicontrol(sensorPage,'Style','checkbox','Units','normalized','Position',[.75 .89 .23 .05], ...
+showSensors=uicontrol(sensorControls,'Style','checkbox','Units','normalized','Position',[.75 .89 .23 .05], ...
  'String','Show in 3D','Value',1,'Callback',@toggleSensors);
-uicontrol(sensorPage,'Style','pushbutton','Units','normalized','Position',[.025 .83 .40 .05], ...
+uicontrol(sensorControls,'Style','pushbutton','Units','normalized','Position',[.025 .83 .40 .05], ...
  'String','Add parallel sensors...','Callback',@addParallel);
-uicontrol(sensorPage,'Style','text','Units','normalized','Position',[.44 .83 .54 .05], ...
+uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.44 .83 .54 .05], ...
  'String','Common direction + starts + lengths','HorizontalAlignment','left');
-sensorTable=uitable(sensorPage,'Units','normalized','Position',[.025 .60 .95 .22], ...
+sensorTable=uitable(sensorControls,'Units','normalized','Position',[.025 .60 .95 .22], ...
  'ColumnName',{'ID','x0','y0','z0','x1','y1','z1','Geometry'}, ...
  'ColumnEditable',[false true(1,6) false], ...
  'ColumnWidth',{40 65 65 65 65 65 65 120},'RowName',[], ...
  'CellEditCallback',@editSensor,'CellSelectionCallback',@selectSensor);
-sensorInfo=uicontrol(sensorPage,'Style','text','Units','normalized','Position',[.025 .49 .95 .10], ...
+sensorInfo=uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .49 .95 .10], ...
  'HorizontalAlignment','left','String','');
-uicontrol(sensorPage,'Style','text','Units','normalized','Position',[.025 .445 .95 .04], ...
+uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .445 .95 .04], ...
  'String','Readings: blue ODE / orange Direct; distances in metres.', ...
  'HorizontalAlignment','left');
-readingTable=uitable(sensorPage,'Units','normalized','Position',[.025 .02 .95 .42], ...
+readingTable=uitable(sensorControls,'Units','normalized','Position',[.025 .02 .95 .42], ...
  'ColumnName',{'ID','Method','State','Wet, m','Wet, %','Dry, m','t','From P0, m','Intersection XYZ, m','Depth P0, m','Depth P1, m','Detail'}, ...
  'ColumnWidth',{40 62 100 74 66 74 62 86 180 85 85 180}, ...
  'RowName',[],'ColumnEditable',false(1,12));
 odeData=[]; directData=[]; busy=false;
-[calibrationChanged,calibrationIO]=createCalibrationPanel(calibrationPage,@calibrationSnapshot);
+[calibrationChanged,calibrationIO]=createCalibrationPanel(calibrationPage,@calibrationSnapshot,@showCalibrationPoint);
+set(right,'SelectionChangedFcn',@switchWorkspace);
 projectMenu=uimenu(f,'Label','Project');
 uimenu(projectMenu,'Label','Open...','Callback',@openProject,'Accelerator','O');
 uimenu(projectMenu,'Label','Save','Callback',@saveProject,'Accelerator','S');
@@ -93,13 +103,42 @@ uimenu(projectMenu,'Label','Save As...','Callback',@saveProjectAs);
 % admit none of the generic candidates. The user can always enter endpoints.
 if isempty(startup)
  insertExamples();
- set(right,'SelectedTab',sensorPage);
+ set(right,'SelectedTab',modelPage);
+ switchWorkspace([],[]);
  update([],[]);
 else
  applyProject(startup,mesh,startupSensors);
 end
 setProjectTitle();
 
+function switchWorkspace(~,~)
+ % Reparent the whole model panel including axes and legend; never clone
+ % the graphics or create new solvers just to change workspace.
+ selected=get(right,'SelectedTab');
+ if selected==modelPage
+  if get(workspace,'Parent')~=modelPage, set(workspace,'Parent',modelPage); end
+  set(workspace,'Position',[.015 .02 .97 .96],'Visible','on');
+  set(p,'Position',[.015 .47 .29 .49]); set(modelInfo,'Position',[.02 .06 .28 .37],'Visible','on');
+  set(ax,'Position',[.35 .25 .61 .69]); set(massInfo,'Position',[.32 .035 .66 .17]);
+ elseif selected==sensorPage
+  if get(workspace,'Parent')~=sensorPage, set(workspace,'Parent',sensorPage); end
+  set(workspace,'Position',[.01 .02 .44 .96],'Visible','on');
+  set(p,'Position',[.02 .015 .96 .35]); set(modelInfo,'Visible','off');
+  set(ax,'Position',[.13 .51 .81 .43]); set(massInfo,'Position',[.035 .37 .94 .13]);
+ else
+  % Calibration and diagnostics occupy the entire window.
+  set(workspace,'Visible','off');
+ end
+end
+function showCalibrationPoint(alpha,beta,volume)
+ if busy, return; end
+ if ~isfinite(volume)||volume<0||volume>mesh.capacity+4*eps(mesh.capacity)
+  errordlg('Invalid calibration volume for current geometry.','Calibration'); return;
+ end
+ set(a,'Value',alpha); set(b,'Value',beta); set(v,'Value',min(volume,mesh.capacity));
+ set(right,'SelectedTab',modelPage); switchWorkspace([],[]);
+ update([],[]);
+end
 function setProjectTitle()
  if isempty(projectPath), name='Untitled'; else, [~,name,ext]=fileparts(projectPath); name=[name ext]; end
  set(f,'Name',['Water mirror | ' name]);
@@ -109,7 +148,7 @@ function tf=projectAvailable()
  if ~tf, errordlg('Stop the active calculation before opening or saving a project.','Project'); end
 end
 function project=captureProject()
- tabs=[solverPage sensorPage calibrationPage];
+ tabs=[solverPage sensorPage calibrationPage modelPage]; % stable saved indices
  selected=find(tabs==get(right,'SelectedTab'),1);
  [az,el]=view(ax);
  project=struct('format','water-mirror-project','version',1, ...
@@ -177,8 +216,9 @@ function applyProject(project,newMesh,newSensors)
  % update chooses the history based on solver mode; restore the saved
  % selector afterwards so the saved view is reproduced.
  set(history,'Value',project.history); showHistory([],[]);
- tabs=[solverPage sensorPage calibrationPage];
+ tabs=[solverPage sensorPage calibrationPage modelPage]; % stable saved indices
  set(right,'SelectedTab',tabs(project.selectedTab));
+ switchWorkspace([],[]);
 end
 function [m,xyz,ids]=calibrationSnapshot
  m=mesh; xyz=sensorXYZ; ids=sensorIDs;
@@ -213,7 +253,7 @@ function importMesh(~,~)
 end
 function update(~,~)
  if busy, return; end
- busy=true; clean=onCleanup(@unlock); %#ok<NASGU>
+ busy=true; set(statusBar,'String','Calculating model...'); clean=onCleanup(@unlock); %#ok<NASGU>
  target=get(v,'Value'); deg=[get(a,'Value');get(b,'Value')]; ang=deg*pi/180;
  n=[-sin(ang(2));cos(ang(2))*sin(ang(1));cos(ang(2))*cos(ang(1))];
  sensorN=n; sensorH=[NaN NaN]; sensorState={'unavailable','unavailable'};
@@ -222,6 +262,7 @@ function update(~,~)
  set(la,'String',sprintf('alpha: %+.2f deg',deg(1))); set(lb,'String',sprintf('beta: %+.2f deg',deg(2)));
  set(lv,'String',sprintf('Fill: %.3f %%',100*target/mesh.capacity)); set(ve,'String',sprintf('%.17g',target));
  set(cap,'String',sprintf('Max %.7g m^3',mesh.capacity));
+ set(modelInfo,'String',sprintf('Tank geometry\n%d triangles\nCapacity: %.7g m^3\n\nLiquid volume: %.7g m^3\nFill: %.2f%%\nAlpha: %+.2f deg\nBeta: %+.2f deg',size(mesh.T,1),mesh.capacity,target,100*target/mesh.capacity,deg(1),deg(2)));
  clearPlot(lineO,cO); clearPlot(lineD,cD); setPoint(gO,nan(3,1)); setPoint(gD,nan(3,1));
  odeData=[]; directData=[]; go=nan(3,1); gd=nan(3,1); massText='';
  set(massInfo,'String','');
@@ -301,7 +342,16 @@ function update(~,~)
  set(summary,'String',msg); if method==3, set(history,'Value',2); elseif method==2, set(history,'Value',1); end
  refreshSensors(); showHistory([],[]);
 end
-function unlock, busy=false; end
+function unlock
+ busy=false;
+ if ishandle(statusBar)
+  valid=sum([sensors.valid]);
+  state='Ready';
+  if any(strcmp(sensorState,'unavailable')), state='Solver unavailable: see diagnostics'; end
+  set(statusBar,'String',sprintf('%s | %.6g / %.6g m^3 (%.2f%%) | %d/%d valid sensors', ...
+   state,get(v,'Value'),mesh.capacity,100*get(v,'Value')/mesh.capacity,valid,numel(sensors)));
+ end
+end
 function syncSensorTable
  count=numel(sensorIDs);
  data=cell(count,8);
@@ -383,7 +433,9 @@ function addSensor(~,~)
 end
 function selectSensor(~,event)
  if isempty(event.Indices), return; end
- selectedSensor=event.Indices(1,1);
+ if busy, return; end
+ row=event.Indices(1,1);
+ if row<=numel(sensorIDs), selectedSensor=row; refreshSensorGraphics(); end
 end
 function deleteSensor(~,~)
  if busy || isempty(selectedSensor) || selectedSensor>numel(sensorIDs), return; end
@@ -432,7 +484,18 @@ function refreshSensors
   info=[info sprintf('\nSelected S%d: %s. %s',sensorIDs(selectedSensor),s.status,s.detail)];
  end
  set(sensorInfo,'String',info);
- drawTankSensors(sensorGroup,sensors,sensorIDs,ro,rd,get(showSensors,'Value'));
+ drawTankSensors(sensorGroup,sensors,sensorIDs,ro,rd,get(showSensors,'Value'),selectedSensor);
+ if ~busy, unlock(); end
+end
+function refreshSensorGraphics()
+ % Selection is presentation only, no solver execution or data replacement.
+ ro=readTankSensors(sensors,sensorN,sensorH(1),sensorState{1});
+ rd=readTankSensors(sensors,sensorN,sensorH(2),sensorState{2});
+ if ~isempty(selectedSensor)&&selectedSensor<=numel(sensors)
+  s=sensors(selectedSensor);
+  set(sensorInfo,'String',sprintf('%d/%d valid | Selected S%d: %s. %s',sum([sensors.valid]),numel(sensors),sensorIDs(selectedSensor),s.status,s.detail));
+ end
+ drawTankSensors(sensorGroup,sensors,sensorIDs,ro,rd,get(showSensors,'Value'),selectedSensor);
 end
 function showHistory(~,~)
  cla(plotAx); grid(plotAx,'on');

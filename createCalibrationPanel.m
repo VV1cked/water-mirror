@@ -1,33 +1,39 @@
-function [markChanged,projectIO] = createCalibrationPanel(page,getSnapshot)
+function [markChanged,projectIO] = createCalibrationPanel(page,getSnapshot,showModel)
 % CREATECALIBRATIONPANEL Classic MATLAB controls; no additional toolbox.
 % getSnapshot returns the current mesh, sensor coordinates and IDs.
-result=[]; running=false; stopped=false; stale=false;
-uicontrol(page,'Style','text','Units','normalized','Position',[.025 .955 .95 .035], ...
- 'String','Calibration: actual STL volume versus sensor readings','HorizontalAlignment','left');
-ranges=uitable(page,'Units','normalized','Position',[.025 .80 .65 .15], ...
+if nargin<3, showModel=[]; end
+result=[]; running=false; stopped=false; stale=false; selectedRow=[];
+settings=uipanel('Parent',page,'Title','Calibration settings','Units','normalized','Position',[.015 .02 .27 .96]);
+uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .91 .92 .07], ...
+ 'String','Angles (deg) and mirror sampling','HorizontalAlignment','left');
+ranges=uitable(settings,'Units','normalized','Position',[.04 .70 .92 .20], ...
  'Data',[-30 30 15;-30 30 15],'RowName',{'alpha, deg','beta, deg'}, ...
  'ColumnName',{'Start','End','Step'},'ColumnEditable',true(1,3));
-uicontrol(page,'Style','text','Units','normalized','Position',[.70 .91 .28 .04], ...
+uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .63 .92 .055], ...
  'String','h samples / pair','HorizontalAlignment','left');
-levels=uicontrol(page,'Style','edit','Units','normalized','Position',[.70 .85 .26 .055],'String','51');
-runButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.025 .735 .30 .055], ...
+levels=uicontrol(settings,'Style','edit','Units','normalized','Position',[.04 .57 .92 .055],'String','51');
+runButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.04 .49 .59 .065], ...
  'String','Run calibration','Callback',@run);
-stopButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.335 .735 .20 .055], ...
+stopButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.66 .49 .30 .065], ...
  'String','Stop','Enable','off','Callback',@stop);
-matButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.545 .735 .20 .055], ...
+matButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.04 .40 .45 .065], ...
  'String','Save MAT','Enable','off','Callback',@saveMat);
-csvButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.755 .735 .22 .055], ...
+csvButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.51 .40 .45 .065], ...
  'String','Save CSV','Enable','off','Callback',@saveCsv);
-info=uicontrol(page,'Style','text','Units','normalized','Position',[.025 .65 .95 .08], ...
+info=uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .21 .92 .17], ...
  'String','Set angles and run. All sensors must be valid.','HorizontalAlignment','left');
-pair=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.025 .595 .55 .045], ...
+pair=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.31 .92 .34 .055], ...
  'String',{'No data'},'Enable','off','Callback',@refresh);
-metric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.59 .595 .385 .045], ...
+metric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.67 .92 .31 .055], ...
  'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory'},'Callback',@refresh);
-plotAx=axes('Parent',page,'Units','normalized','Position',[.13 .325 .80 .23]);
+plotAx=axes('Parent',page,'Units','normalized','Position',[.37 .43 .59 .43]);
 grid(plotAx,'on');
-tableView=uitable(page,'Units','normalized','Position',[.025 .02 .95 .25], ...
- 'RowName',[],'Data',cell(0,0),'ColumnEditable',false);
+tableView=uitable(page,'Units','normalized','Position',[.31 .025 .67 .31], ...
+ 'RowName',[],'Data',cell(0,0),'ColumnEditable',false,'CellSelectionCallback',@selectRow);
+showButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.31 .345 .26 .055], ...
+ 'String','Show selected sample in Model','Enable','off','Callback',@openSample);
+selectionInfo=uicontrol(page,'Style','text','Units','normalized','Position',[.58 .345 .40 .055], ...
+ 'HorizontalAlignment','left','String','Select a table row.');
 markChanged=@invalidate;
 projectIO=struct('capture',@captureState,'restore',@restoreState,'isRunning',@isRunning);
 
@@ -42,7 +48,7 @@ end
 function restoreState(state)
  % Caller validates the complete project before changing live state.
  if running, error('Stop calibration before opening a project.'); end
- result=state.result; stale=state.stale; stopped=false;
+ result=state.result; stale=state.stale; stopped=false; clearSelection();
  set(ranges,'Data',state.ranges); set(levels,'String',state.levelsText);
  set(metric,'Value',state.metric);
  set(pair,'Value',1); set(tableView,'Data',cell(0,0),'ColumnName',{});
@@ -65,9 +71,30 @@ function restoreState(state)
  end
 end
 
+function selectRow(~,event)
+ if running||isempty(result)||result.completedPairs==0||isempty(event.Indices), return; end
+ c=result.curves(get(pair,'Value')); j=event.Indices(1,1);
+ if j<1||j>numel(c.volume), return; end
+ selectedRow=j;
+ set(selectionInfo,'String',sprintf('V=%.7g m^3 | h=%.7g m',c.volume(j),c.h(j)));
+ if ~stale&&~isempty(showModel), set(showButton,'Enable','on'); end
+end
+function clearSelection()
+ selectedRow=[]; set(showButton,'Enable','off'); set(selectionInfo,'String','Select a table row.');
+end
+function openSample(~,~)
+ if running||stale||isempty(selectedRow)||isempty(showModel), return; end
+ [mesh,xyz,ids]=getSnapshot();
+ if ~isequal(mesh.P,result.vertices)||~isequal(mesh.T,result.faces)|| ...
+    ~isequal(xyz,result.sensorXYZ)||~isequal(ids,result.sensorIDs)
+  invalidate(); return;
+ end
+ c=result.curves(get(pair,'Value'));
+ showModel(c.alphaDeg,c.betaDeg,c.volume(selectedRow));
+end
 function invalidate()
  if running || ~isempty(result)
-    stale=true;
+    stale=true; clearSelection();
     if ~running, showStatus(); end
  end
 end
@@ -89,7 +116,7 @@ function run(~,~)
  catch err
     errordlg(err.message,'Calibration settings'); return;
  end
- running=true; stopped=false; stale=false; result=[];
+ running=true; stopped=false; stale=false; result=[]; clearSelection();
  set([runButton,matButton,csvButton,pair,levels],'Enable','off');
  set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
  set(pair,'Value',1,'String',{'Calculating...'}); set(tableView,'Data',cell(0,0));
@@ -150,6 +177,7 @@ function showStatus()
 end
 function refresh(~,~)
  if isempty(result)||result.completedPairs==0||~ishandle(page), return; end
+ clearSelection();
  c=result.curves(get(pair,'Value')); ids=result.sensorIDs; ns=numel(ids);
  legend(plotAx,'off'); cla(plotAx); hold(plotAx,'on');
  set(plotAx,'XLimMode','auto','YLimMode','auto','ZLimMode','auto');

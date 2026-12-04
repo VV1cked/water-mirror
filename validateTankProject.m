@@ -20,7 +20,7 @@ validateattributes(p.volume,{'numeric'},{'real','finite','scalar','>=',0,'<=',me
 p.volume=min(double(p.volume),mesh.capacity);
 checkInteger(p.solver,1,3); checkInteger(p.history,1,2);
 checkInteger(p.driftHistory,0,1); checkInteger(p.showSensors,0,1);
-checkInteger(p.selectedTab,1,3);
+checkInteger(p.selectedTab,1,4); % 1 diagnostics, 2 sensors, 3 calibration, 4 model
 validateattributes(p.viewAngles,{'numeric'},{'real','finite','numel',2});
 p.anglesDeg=double(p.anglesDeg(:)); p.viewAngles=double(p.viewAngles(:).');
 c=p.calibration;

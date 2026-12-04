@@ -15,6 +15,7 @@ test_calibrateTank                             % calibration, cancellation and C
 test_drawTankSensors                           % hidden graphics cleanup regression
 test_tankProject                               % project persistence round trip
 test_prepareParallelSensors                    % common-direction batch entry
+test_waterMirrorWorkspace                      % workspace graphics smoke test
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -29,8 +30,14 @@ A mass-center failure does not invalidate an already drawn free surface. The GUI
 reports the failed stage; the Command Window prints the original exception,
 source stack and resolved geometry function paths. If an old copy shadows the
 updated files, use `which meshGeometry -all` and `which meshMassCenter -all`.
-The right-hand tabs are **Sensors**, **Calibration**, and **Solver statistics**. Sensors is selected
-initially. Use the history selector on Solver statistics to switch between accepted integration steps and direct
+The full-window workspaces are **Model**, **Sensors**, **Calibration**, and
+**Solver diagnostics**. Model opens initially. Model and Sensors share a single
+3D panel; the other workspaces use the full width. Calibration has settings at
+left and plots/table at right. Select a calibration table row and use Show
+selected sample in Model to apply its actual volume and angles (disabled for
+stale results). Selecting a sensor table row highlights its geometry without
+re-solving the tank. The status bar reports volume and valid sensor count.
+Use the history selector on Solver diagnostics to switch between accepted integration steps and direct
 root evaluations. ODE drift sampling is optional and is never fed back to the solver.
 Timing excludes drawing and diagnostic volume sampling; ODE horizontal initial
 root cost is reported separately (cached for unchanged volume). Direct steps are
@@ -268,7 +275,8 @@ A self-contained version-1 project MAT file includes:
 - original triangle vertices/faces in metres (no external STL dependency);
 - sensor coordinates, stable IDs, next ID and incomplete sensor drafts;
 - angles, actual volume, solver selection, drift diagnostics and sensor visibility;
-- selected tab, history selector and 3D viewing angles;
+- selected tab, history selector and 3D viewing angles (old tab indices are
+  retained; Model uses index 4);
 - calibration input settings, selected curve/metric and the full version-4
   calibration snapshot, including stopped runs and stale results.
 
@@ -297,9 +305,9 @@ saveTankProject('copy.mat',p);
 
 ## Interface development priorities
 
-Prioritize workspace layout, mass-center calibration, common-direction batch
-sensor entry, selection synchronization, plot-to-model navigation and unsaved
-change tracking. Dragging sensor endpoints and recent projects are excluded
+Workspace layout, mass-center calibration, common-direction batch sensor
+entry, table-to-model navigation and table-to-geometry highlighting are implemented.
+Next priorities: unsaved change tracking, reverse sensor selection and analysis. Dragging sensor endpoints and recent projects are excluded
 from the current plan. Analysis views and units may follow.
 
 ## Verification
