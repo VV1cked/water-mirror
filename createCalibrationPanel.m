@@ -1,4 +1,4 @@
-function markChanged = createCalibrationPanel(page,getSnapshot)
+function [markChanged,projectIO] = createCalibrationPanel(page,getSnapshot)
 % CREATECALIBRATIONPANEL Classic MATLAB controls; no additional toolbox.
 % getSnapshot returns the current mesh, sensor coordinates and IDs.
 result=[]; running=false; stopped=false; stale=false;
@@ -29,6 +29,41 @@ grid(plotAx,'on');
 tableView=uitable(page,'Units','normalized','Position',[.025 .02 .95 .25], ...
  'RowName',[],'Data',cell(0,0),'ColumnEditable',false);
 markChanged=@invalidate;
+projectIO=struct('capture',@captureState,'restore',@restoreState,'isRunning',@isRunning);
+
+function tf=isRunning()
+ tf=running;
+end
+function state=captureState()
+ if running, error('Stop calibration before saving the project.'); end
+ state=struct('ranges',get(ranges,'Data'),'levelsText',get(levels,'String'), ...
+    'metric',get(metric,'Value'),'pair',get(pair,'Value'),'result',result,'stale',stale);
+end
+function restoreState(state)
+ % Caller validates the complete project before changing live state.
+ if running, error('Stop calibration before opening a project.'); end
+ result=state.result; stale=state.stale; stopped=false;
+ set(ranges,'Data',state.ranges); set(levels,'String',state.levelsText);
+ set(metric,'Value',state.metric);
+ set(pair,'Value',1); set(tableView,'Data',cell(0,0),'ColumnName',{});
+ legend(plotAx,'off'); cla(plotAx); grid(plotAx,'on');
+ set([pair,matButton,csvButton],'Enable','off');
+ if isempty(result)
+    set(pair,'String',{'No data'});
+    set(info,'String','Set angles and run. All sensors must be valid.');
+ elseif result.completedPairs==0
+    set(pair,'String',{'No completed pairs'}); showStatus();
+ else
+    names=cell(result.completedPairs,1);
+    for k=1:numel(names)
+        c=result.curves(k);
+        names{k}=sprintf('alpha=%+.6g, beta=%+.6g deg',c.alphaDeg,c.betaDeg);
+    end
+    set(pair,'String',names,'Value',state.pair);
+    set([pair,matButton,csvButton],'Enable','on');
+    showStatus(); refresh([],[]);
+ end
+end
 
 function invalidate()
  if running || ~isempty(result)

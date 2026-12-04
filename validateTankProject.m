@@ -1,0 +1,131 @@
+function [p,mesh,sensors] = validateTankProject(p)
+% Versioned data-only project. Rebuild all derived geometry on load.
+required(p,{'format','version','vertices','faces','sensorXYZ','sensorIDs', ...
+    'nextSensorID','anglesDeg','volume','solver','driftHistory','showSensors', ...
+    'history','selectedTab','viewAngles','calibration'});
+if ~ischar(p.format)||~strcmp(p.format,'water-mirror-project')||~isequal(p.version,1)
+    error('validateTankProject:Version','Unsupported water-mirror project format/version.');
+end
+mesh=prepareTankMesh(p.vertices,p.faces);
+p.vertices=mesh.P; p.faces=mesh.T;
+validateattributes(p.sensorXYZ,{'numeric'},{'real','2d','ncols',6});
+if any(isinf(p.sensorXYZ(:))), error('Invalid sensor coordinates.'); end
+p.sensorXYZ=double(p.sensorXYZ);
+p.sensorIDs=checkIDs(p.sensorIDs,size(p.sensorXYZ,1));
+validateattributes(p.nextSensorID,{'numeric'},{'real','finite','scalar','integer','positive','<=',flintmax});
+if any(p.sensorIDs>=p.nextSensorID), error('Next sensor ID must exceed all existing IDs.'); end
+sensors=prepareTankSensors(mesh,p.sensorXYZ); % preserve invalid drafts
+validateattributes(p.anglesDeg,{'numeric'},{'real','finite','numel',2,'>=',-45,'<=',45});
+validateattributes(p.volume,{'numeric'},{'real','finite','scalar','>=',0,'<=',mesh.capacity+4*eps(mesh.capacity)});
+p.volume=min(double(p.volume),mesh.capacity);
+checkInteger(p.solver,1,3); checkInteger(p.history,1,2);
+checkInteger(p.driftHistory,0,1); checkInteger(p.showSensors,0,1);
+checkInteger(p.selectedTab,1,3);
+validateattributes(p.viewAngles,{'numeric'},{'real','finite','numel',2});
+p.anglesDeg=double(p.anglesDeg(:)); p.viewAngles=double(p.viewAngles(:).');
+c=p.calibration;
+required(c,{'ranges','levelsText','metric','pair','result','stale'});
+% Preserve unfinished input settings; actual calibration validates ranges.
+validateattributes(c.ranges,{'numeric'},{'real','size',[2 3]});
+if any(isinf(c.ranges(:)))||~ischar(c.levelsText)||size(c.levelsText,1)>1
+    error('Invalid calibration settings.');
+end
+checkInteger(c.metric,1,7); checkInteger(c.stale,0,1);
+if isempty(c.result)
+    checkInteger(c.pair,1,1); c.result=[]; c.stale=false;
+else
+    r=validateCalibration(c.result);
+    checkInteger(c.pair,1,max(1,r.completedPairs));
+    % A saved snapshot may deliberately be stale. Never mark different
+    % geometry or sensors as current, even if the stored flag says so.
+    matches=isequal(r.vertices,mesh.P)&&isequal(r.faces,mesh.T)&& ...
+        isequal(r.sensorXYZ,p.sensorXYZ)&&isequal(r.sensorIDs,p.sensorIDs);
+    c.stale=logical(c.stale)||~matches;
+    c.result=r;
+end
+p.calibration=c;
+end
+
+function r=validateCalibration(r)
+required(r,{'version','capacity','vertices','faces','sensorXYZ','sensorIDs', ...
+    'alphaDeg','betaDeg','nLevels','totalPairs','completedPairs','sampleCount', ...
+    'cancelled','seconds','curves'});
+if ~isequal(r.version,3), error('Unsupported embedded calibration version.'); end
+m=prepareTankMesh(r.vertices,r.faces);
+validateattributes(r.capacity,{'numeric'},{'real','finite','scalar','positive'});
+if abs(r.capacity-m.capacity)>4*eps(m.capacity), error('Calibration capacity mismatch.'); end
+validateattributes(r.sensorXYZ,{'numeric'},{'real','finite','2d','ncols',6,'nonempty'});
+r.sensorIDs=checkIDs(r.sensorIDs,size(r.sensorXYZ,1));
+s=prepareTankSensors(m,r.sensorXYZ); ns=numel(s);
+if any(~[s.valid]), error('Invalid sensor in calibration snapshot.'); end
+validateattributes(r.alphaDeg,{'numeric'},{'real','finite','vector','nonempty','>=',-45,'<=',45});
+validateattributes(r.betaDeg,{'numeric'},{'real','finite','vector','nonempty','>=',-45,'<=',45});
+if any(diff(r.alphaDeg(:))<=0)||any(diff(r.betaDeg(:))<=0), error('Invalid angle grid.'); end
+checkInteger(r.nLevels,2,2001);
+checkInteger(r.totalPairs,1,200000);
+if r.totalPairs~=numel(r.alphaDeg)*numel(r.betaDeg), error('Invalid calibration grid size.'); end
+checkInteger(r.completedPairs,0,r.totalPairs); checkInteger(r.cancelled,0,1);
+if ~r.cancelled&&r.completedPairs~=r.totalPairs, error('Incomplete calibration without cancellation.'); end
+checkInteger(r.sampleCount,0,200000);
+validateattributes(r.seconds,{'numeric'},{'real','finite','scalar','nonnegative'});
+if ~isstruct(r.curves)||numel(r.curves)~=r.completedPairs, error('Invalid curve count.'); end
+total=0;
+for i=1:numel(r.curves)
+    c=r.curves(i);
+    required(c,{'alphaDeg','betaDeg','n','h','volume','area','wetLength','wetFraction', ...
+        'sensitivity','sensitivityLeft','sensitivityRight','sensitivityState','activeCount'});
+    ia=floor((i-1)/numel(r.betaDeg))+1; ib=mod(i-1,numel(r.betaDeg))+1;
+    if ~isequal(c.alphaDeg,r.alphaDeg(ia))||~isequal(c.betaDeg,r.betaDeg(ib))
+        error('Invalid calibration angle pair.');
+    end
+    validateattributes(c.n,{'numeric'},{'real','finite','size',[3 1]});
+    validateattributes(c.h,{'numeric'},{'real','finite','column'});
+    k=numel(c.h); checkInteger(k,2,r.nLevels+2*ns);
+    if any(diff(c.h)<=0), error('Invalid calibration levels.'); end
+    for name={'volume','area','activeCount'}
+        validateattributes(c.(name{1}),{'numeric'},{'real','finite','nonnegative','size',[k 1]});
+    end
+    if c.volume(1)~=0||c.volume(end)~=r.capacity||any(diff(c.volume)<0)|| ...
+            c.area(1)~=0||c.area(end)~=0
+        error('Invalid calibration volume/area endpoints.');
+    end
+    for name={'wetLength','wetFraction'}
+        validateattributes(c.(name{1}),{'numeric'},{'real','finite','nonnegative','size',[k ns]});
+    end
+    if any(c.wetFraction(:)>1), error('Invalid wet fraction.'); end
+    for name={'sensitivity','sensitivityLeft','sensitivityRight','sensitivityState'}
+        validateattributes(c.(name{1}),{'numeric'},{'real','size',[k ns]});
+    end
+    % Infinite sensitivity is allowed. Only absent directional sides
+    % outside the volume domain may contain NaN.
+    if any(isnan(c.sensitivity(:)))|| ...
+            ~isequal(isnan(c.sensitivityLeft),repmat(c.volume==0,1,ns))|| ...
+            ~isequal(isnan(c.sensitivityRight),repmat(c.volume==r.capacity,1,ns))
+        error('Invalid calibration sensitivity limits.');
+    end
+    expected=c.sensitivityRight; left=isnan(expected);
+    expected(left)=c.sensitivityLeft(left);
+    if ~isequal(c.sensitivity,expected)|| ...
+            ~isequal(double(c.sensitivityState),double(left))|| ...
+            ~isequal(c.activeCount,sum(isfinite(expected)&expected>0,2))
+        error('Invalid primary sensitivity metadata.');
+    end
+    total=total+k;
+end
+if total~=r.sampleCount||total*ns>2000000, error('Invalid calibration sample count.'); end
+end
+function ids=checkIDs(ids,count)
+if ~isnumeric(ids)||~isreal(ids)||numel(ids)~=count|| ...
+        any(~isfinite(ids(:)))||any(ids(:)<1|ids(:)>flintmax|ids(:)~=fix(ids(:)))|| ...
+        numel(unique(ids(:)))~=count
+    error('Invalid sensor IDs.');
+end
+ids=double(ids(:));
+end
+function checkInteger(x,lo,hi)
+if islogical(x), x=double(x); end
+validateattributes(x,{'numeric'},{'real','finite','scalar','integer','>=',lo,'<=',hi});
+end
+function required(s,names)
+if ~isstruct(s)||~isscalar(s)||~all(isfield(s,names)), error('Missing or invalid project fields.'); end
+end

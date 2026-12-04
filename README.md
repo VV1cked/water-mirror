@@ -13,6 +13,7 @@ test_meshContainsSegment                       % containment checks only
 test_tankSensors                               % sensor validation and readouts
 test_calibrateTank                             % calibration, cancellation and CSV
 test_drawTankSensors                           % hidden graphics cleanup regression
+test_tankProject                               % project persistence round trip
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -188,7 +189,7 @@ readings = readTankSensors(sensors,n,sol.h,'plane');
 
 The prepared array must only be reused for the same mesh and coordinates.
 The public single-sensor mirrorSegment API still performs its own containment
-check. Sensor placement is session-local (not saved to STL or disk); edit
+check. Sensor placement is saved with the project (not in STL); edit
 coordinates directly rather than dragging in the 3D plot.
 
 
@@ -235,7 +236,7 @@ angle/level/sensor, including sensor coordinates, actual volume, wet length,
 fraction, sensitivity and completion metadata. Area is numeric including zero;
 sensitivity_status identifies the selected side. The two appended limit
 columns are numeric (Inf allowed), blank only for a nonexistent side. Only completed angle pairs
-are exported. Data are session-local until exported. Limits: at most 200,000
+are exported. Calibration results can also be saved with the entire project. Limits: at most 200,000
 estimated levels and 2,000,000 estimated sensor readings per run.
 
 ```matlab
@@ -247,6 +248,39 @@ exportTankCalibrationCSV(cal,'calibration.csv');
 This first prototype intentionally has no polynomial fitting, common volume
 grid, inverse model or angular interpolation. It does not rerun or alter the
 interactive hydrostatic solvers. MATLAB runtime testing remains outstanding.
+
+## Saving and opening a project
+
+Use the **Project** menu: Open (Ctrl+O), Save (Ctrl+S), or Save As.
+A self-contained version-1 project MAT file includes:
+
+- original triangle vertices/faces in metres (no external STL dependency);
+- sensor coordinates, stable IDs, next ID and incomplete sensor drafts;
+- angles, actual volume, solver selection, drift diagnostics and sensor visibility;
+- selected tab, history selector and 3D viewing angles;
+- calibration input settings, selected curve/metric and the full version-3
+  calibration snapshot, including stopped runs and stale results.
+
+Open validates the project and rebuilds the prepared mesh and sensor validity
+before replacing the live session. It then recalculates the interactive
+solution rather than persisting graphics or transient solver caches. It
+restores the saved calibration without rerunning it; an inconsistent geometry
+or sensor snapshot is marked stale. Opening a project asks for confirmation
+before replacing the session. Save/open are unavailable while calibration or
+interactive calculation is running. Save writes a temporary MAT file before
+replacing the destination. There is no autosave or unsaved-change detection;
+save explicitly before closing or opening another project.
+
+Only open trusted MAT files. Project files contain a variable named project
+and are distinct from the existing calibration-only MAT export. Unsupported
+versions and invalid files are rejected; there is no migration of old
+calibration-only files. You can also launch directly:
+
+```matlab
+demo_waterMirror('tank_project.mat')
+[p,mesh,sensors] = loadTankProject('tank_project.mat');
+saveTankProject('copy.mat',p);
+```
 
 ## Verification
 

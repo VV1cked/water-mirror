@@ -1,0 +1,45 @@
+function test_tankProject
+% Data-level round trip, including stale/partial calibration and drafts.
+m=steppedTankMesh;
+xyz=[.5 .4 .1 .5 .4 .8]; ids=4;
+cal=calibrateTank(m,xyz,ids,[0 15],0,5,@(done,total)done<1.2);
+assert(cal.cancelled && cal.completedPairs==1);
+settings=struct('ranges',[0 15 15;0 0 1],'levelsText','5','metric',7, ...
+    'pair',1,'result',cal,'stale',false);
+project=struct('format','water-mirror-project','version',1,'vertices',m.P, ...
+    'faces',m.T,'sensorXYZ',xyz,'sensorIDs',ids,'nextSensorID',10, ...
+    'anglesDeg',[12;-8],'volume',.4*m.capacity,'solver',3,'driftHistory',0, ...
+    'showSensors',1,'history',2,'selectedTab',3,'viewAngles',[30 20], ...
+    'calibration',settings);
+name=[tempname '.mat']; cleanup=onCleanup(@()remove(name)); %#ok<NASGU>
+saveTankProject(name,project);
+[p,q,s]=loadTankProject(name);
+assert(isequaln(project,p)&&isequal(m.P,q.P)&&isequal(m.T,q.T)&&s.valid);
+% Save incomplete sensor drafts and preserve a stale calibration snapshot.
+project.sensorXYZ=[xyz;NaN 0 0 0 0 1];
+project.sensorIDs=[4;9];
+saveTankProject(name,project);
+[p,~,s]=loadTankProject(name);
+assert(p.calibration.stale && isequaln(p.calibration.result,cal));
+assert(s(1).valid && ~s(2).valid && strcmp(s(2).status,'incomplete'));
+% Empty configuration with no calibration.
+project.sensorXYZ=zeros(0,6); project.sensorIDs=zeros(0,1);
+project.calibration.result=[]; project.calibration.pair=1; project.calibration.stale=false;
+saveTankProject(name,project);
+[p,~,s]=loadTankProject(name);
+assert(isempty(s)&&isempty(p.calibration.result)&&p.nextSensorID==10);
+% Reject invalid metadata without replacing the existing valid file.
+bad=project; bad.volume=2*m.capacity; failed=false;
+try, saveTankProject(name,bad); catch, failed=true; end
+assert(failed); p=loadTankProject(name); assert(p.volume==project.volume);
+bad=project; bad.version=99; failed=false;
+try, validateTankProject(bad); catch, failed=true; end
+assert(failed);
+bad=project; bad.calibration.result=cal; bad.calibration.result.curves(1).wetLength(1)=NaN;
+failed=false; try, validateTankProject(bad); catch, failed=true; end
+assert(failed);
+disp('Tank project round-trip tests passed.');
+end
+function remove(filename)
+if exist(filename,'file')==2, delete(filename); end
+end

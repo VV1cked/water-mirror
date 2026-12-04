@@ -2,7 +2,18 @@ function demo_waterMirror(filename)
 % Interactive comparison for an oriented closed STL internal cavity.
 % demo_waterMirror                 built-in stepped tank
 % demo_waterMirror('tank.stl')     STL coordinates must be in metres
-if nargin<1, mesh=steppedTankMesh; else, mesh=loadSTL(filename); end
+% demo_waterMirror('project.mat')  restore saved project
+startup=[]; projectPath='';
+if nargin<1
+ mesh=steppedTankMesh;
+else
+ [~,~,ext]=fileparts(filename);
+ if strcmpi(ext,'.mat')
+  [startup,mesh,startupSensors]=loadTankProject(filename); projectPath=filename;
+ else
+  mesh=loadSTL(filename);
+ end
+end
 refV=NaN; ref=[];
 f=figure('Name','Water mirror | surface mesh','NumberTitle','off', ...
  'Units','normalized','Position',[.03 .06 .94 .86],'Color',[.96 .96 .96]);
@@ -69,13 +80,102 @@ readingTable=uitable(sensorPage,'Units','normalized','Position',[.025 .02 .95 .4
  'ColumnWidth',{40 62 100 74 66 74 62 86 180 85 85 180}, ...
  'RowName',[],'ColumnEditable',false(1,12));
 odeData=[]; directData=[]; busy=false;
-calibrationChanged=createCalibrationPanel(calibrationPage,@calibrationSnapshot);
+[calibrationChanged,calibrationIO]=createCalibrationPanel(calibrationPage,@calibrationSnapshot);
+projectMenu=uimenu(f,'Label','Project');
+uimenu(projectMenu,'Label','Open...','Callback',@openProject,'Accelerator','O');
+uimenu(projectMenu,'Label','Save','Callback',@saveProject,'Accelerator','S');
+uimenu(projectMenu,'Label','Save As...','Callback',@saveProjectAs);
 % Add only geometrically validated example sensors; custom meshes may
 % admit none of the generic candidates. The user can always enter endpoints.
-insertExamples();
-set(right,'SelectedTab',sensorPage);
-update([],[]);
+if isempty(startup)
+ insertExamples();
+ set(right,'SelectedTab',sensorPage);
+ update([],[]);
+else
+ applyProject(startup,mesh,startupSensors);
+end
+setProjectTitle();
 
+function setProjectTitle()
+ if isempty(projectPath), name='Untitled'; else, [~,name,ext]=fileparts(projectPath); name=[name ext]; end
+ set(f,'Name',['Water mirror | ' name]);
+end
+function tf=projectAvailable()
+ tf=~busy && ~calibrationIO.isRunning();
+ if ~tf, errordlg('Stop the active calculation before opening or saving a project.','Project'); end
+end
+function project=captureProject()
+ tabs=[solverPage sensorPage calibrationPage];
+ selected=find(tabs==get(right,'SelectedTab'),1);
+ [az,el]=view(ax);
+ project=struct('format','water-mirror-project','version',1, ...
+  'vertices',mesh.P,'faces',mesh.T,'sensorXYZ',sensorXYZ,'sensorIDs',sensorIDs, ...
+  'nextSensorID',nextID,'anglesDeg',[get(a,'Value');get(b,'Value')], ...
+  'volume',get(v,'Value'),'solver',get(mode,'Value'),'driftHistory',get(diag,'Value'), ...
+  'showSensors',get(showSensors,'Value'),'history',get(history,'Value'), ...
+  'selectedTab',selected,'viewAngles',[az el],'calibration',calibrationIO.capture());
+end
+function saveProject(~,~)
+ if ~projectAvailable(), return; end
+ if isempty(projectPath), saveProjectAs([],[]); return; end
+ writeProject(projectPath);
+end
+function saveProjectAs(~,~)
+ if ~projectAvailable(), return; end
+ if isempty(projectPath), default='tank_project.mat'; else, default=projectPath; end
+ [name,folder]=uiputfile('*.mat','Save water-mirror project',default);
+ if isequal(name,0), return; end
+ [~,~,ext]=fileparts(name);
+ if isempty(ext), name=[name '.mat'];
+ elseif ~strcmpi(ext,'.mat'), errordlg('Use the .mat extension.','Project'); return; end
+ writeProject(fullfile(folder,name));
+end
+function writeProject(filename)
+ try
+  project=captureProject();
+  saveTankProject(filename,project);
+ catch err
+  errordlg(err.message,'Save project'); return;
+ end
+ projectPath=filename; setProjectTitle();
+end
+function openProject(~,~)
+ if ~projectAvailable(), return; end
+ [name,folder]=uigetfile('*.mat','Open water-mirror project');
+ if isequal(name,0), return; end
+ filename=fullfile(folder,name);
+ try
+  [project,newMesh,newSensors]=loadTankProject(filename);
+ catch err
+  errordlg(err.message,'Open project'); return;
+ end
+ % Do not silently discard unsaved work. The current session is untouched
+ % until the file is validated and the user confirms replacement.
+ answer=questdlg('Replace the current session? Save unsaved work first if needed.', ...
+  'Open project','Open','Cancel','Cancel');
+ if ~strcmp(answer,'Open'), return; end
+ applyProject(project,newMesh,newSensors);
+ projectPath=filename; setProjectTitle();
+end
+function applyProject(project,newMesh,newSensors)
+ mesh=newMesh; sensors=newSensors; sensorXYZ=project.sensorXYZ;
+ sensorIDs=project.sensorIDs; nextID=project.nextSensorID; selectedSensor=[];
+ refV=NaN; ref=[];
+ syncSensorTable();
+ set(v,'Value',0); set(v,'Max',mesh.capacity,'Value',project.volume);
+ set(a,'Value',project.anglesDeg(1)); set(b,'Value',project.anglesDeg(2));
+ set(mode,'Value',project.solver); set(diag,'Value',project.driftHistory);
+ set(showSensors,'Value',project.showSensors);
+ set(wall,'Vertices',mesh.P,'Faces',mesh.T);
+ axis(ax,'auto'); axis(ax,'equal'); view(ax,project.viewAngles(1),project.viewAngles(2));
+ calibrationIO.restore(project.calibration);
+ update([],[]);
+ % update chooses the history based on solver mode; restore the saved
+ % selector afterwards so the saved view is reproduced.
+ set(history,'Value',project.history); showHistory([],[]);
+ tabs=[solverPage sensorPage calibrationPage];
+ set(right,'SelectedTab',tabs(project.selectedTab));
+end
 function [m,xyz,ids]=calibrationSnapshot
  m=mesh; xyz=sensorXYZ; ids=sensorIDs;
 end
