@@ -16,7 +16,7 @@ saveTankProject(name,project);
 [p,q,s]=loadTankProject(name);
 assert(isequaln(project,p)&&isequal(m.P,q.P)&&isequal(m.T,q.T)&&s.valid);
 assert(~tankProjectChanged(project,p));
-viewOnly=p; viewOnly.selectedTab=2; viewOnly.calibration.metric=11;
+viewOnly=p; viewOnly.selectedTab=2; viewOnly.calibration.metric=13;
 assert(~tankProjectChanged(project,viewOnly));
 changed=p; changed.volume=.5*m.capacity; assert(tankProjectChanged(project,changed));
 changed=p; changed.calibration.levelsText='7'; assert(tankProjectChanged(project,changed));

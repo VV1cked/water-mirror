@@ -62,7 +62,13 @@ tab=uitable(solverPage,'Units','normalized','Position',[.40 .03 .57 .35],'RowNam
 sensorXYZ=zeros(0,6); sensorIDs=zeros(0,1); nextID=1; selectedSensor=[];
 sensors=prepareTankSensors(mesh,sensorXYZ);
 sensorN=[0;0;1]; sensorH=[NaN NaN]; sensorState={'unavailable','unavailable'};
-sensorGroup=hggroup('Parent',ax);
+sensorGroup=hggroup('Parent',ax,'Tag','TankSensorGraphics');
+% A translucent tank wall and the calculation overlays must not intercept
+% sensor clicks. Camera interaction remains available on the axes.
+for entry={wall,lineO,lineD,cO,cD,gO,gD}
+ obj=entry{1}; set(obj,'HitTest','off');
+ if isprop(obj,'PickableParts'), set(obj,'PickableParts','none'); end
+end
 uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .945 .95 .045], ...
  'String','Sensor endpoints in tank coordinates (m). Edit the six coordinates.', ...
  'HorizontalAlignment','left');
@@ -78,10 +84,14 @@ uicontrol(sensorControls,'Style','pushbutton','Units','normalized','Position',[.
  'String','Add parallel sensors...','Callback',@addParallel);
 uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.44 .83 .54 .05], ...
  'String','Common direction + starts + lengths','HorizontalAlignment','left');
-sensorTable=uitable(sensorControls,'Units','normalized','Position',[.025 .60 .95 .22], ...
+uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .775 .24 .045], ...
+ 'String','Selected sensor','HorizontalAlignment','left');
+sensorSelector=uicontrol(sensorControls,'Style','popupmenu','Units','normalized','Position',[.27 .775 .70 .045], ...
+ 'String',{'None'},'Callback',@selectFromList,'Tag','SensorSelector');
+sensorTable=uitable(sensorControls,'Units','normalized','Position',[.025 .60 .95 .165], ...
  'ColumnName',{'ID','x0','y0','z0','x1','y1','z1','Geometry'}, ...
  'ColumnEditable',[false true(1,6) false], ...
- 'ColumnWidth',{40 65 65 65 65 65 65 120},'RowName',[], ...
+ 'ColumnWidth',{40 65 65 65 65 65 65 120},'RowName',[],'Tag','SensorCoordinates', ...
  'CellEditCallback',@editSensor,'CellSelectionCallback',@selectSensor);
 sensorInfo=uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .49 .95 .10], ...
  'HorizontalAlignment','left','String','');
@@ -385,6 +395,18 @@ function syncSensorTable
   data(:,8)={sensors.status}.';
  end
  set(sensorTable,'Data',data);
+ syncSensorSelection();
+end
+function syncSensorSelection()
+ names=cell(numel(sensorIDs)+1,1); names{1}='None';
+ rows=repmat({' '},numel(sensorIDs),1);
+ for k=1:numel(sensorIDs), names{k+1}=sprintf('S%d | %s',sensorIDs(k),sensors(k).status); end
+ idx=1;
+ if ~isempty(selectedSensor)&&selectedSensor<=numel(sensorIDs)
+  idx=selectedSensor+1; rows{selectedSensor}='>';
+ end
+ set(sensorSelector,'Value',1,'String',names); set(sensorSelector,'Value',idx);
+ set(sensorTable,'RowName',rows);
 end
 function revalidateSensors
  sensors=prepareTankSensors(mesh,sensorXYZ);
@@ -456,10 +478,23 @@ function addSensor(~,~)
  selectedSensor=numel(sensorIDs); revalidateSensors(); calibrationChanged(); refreshSensors();
 end
 function selectSensor(~,event)
- if isempty(event.Indices), return; end
- if busy, return; end
+ if isempty(event.Indices)||busy, return; end
  row=event.Indices(1,1);
  if row<=numel(sensorIDs), selectedSensor=row; refreshSensorGraphics(); end
+end
+function selectFromList(~,~)
+ if busy, syncSensorSelection(); return; end
+ row=get(sensorSelector,'Value')-1;
+ if row==0, selectedSensor=[]; else, selectedSensor=row; end
+ refreshSensorGraphics();
+end
+function selectFromModel(id)
+ if busy||~strcmp(get(f,'SelectionType'),'normal'), return; end
+ row=find(sensorIDs==id,1);
+ if isempty(row), return; end
+ selectedSensor=row;
+ set(right,'SelectedTab',sensorPage); switchWorkspace([],[]);
+ refreshSensorGraphics();
 end
 function deleteSensor(~,~)
  if busy || isempty(selectedSensor) || selectedSensor>numel(sensorIDs), return; end
@@ -508,18 +543,21 @@ function refreshSensors
   info=[info sprintf('\nSelected S%d: %s. %s',sensorIDs(selectedSensor),s.status,s.detail)];
  end
  set(sensorInfo,'String',info);
- drawTankSensors(sensorGroup,sensors,sensorIDs,ro,rd,get(showSensors,'Value'),selectedSensor);
+ drawTankSensors(sensorGroup,sensors,sensorIDs,ro,rd,get(showSensors,'Value'),selectedSensor,@selectFromModel);
  if ~busy, unlock(); end
 end
 function refreshSensorGraphics()
  % Selection is presentation only, no solver execution or data replacement.
+ syncSensorSelection();
  ro=readTankSensors(sensors,sensorN,sensorH(1),sensorState{1});
  rd=readTankSensors(sensors,sensorN,sensorH(2),sensorState{2});
  if ~isempty(selectedSensor)&&selectedSensor<=numel(sensors)
   s=sensors(selectedSensor);
   set(sensorInfo,'String',sprintf('%d/%d valid | Selected S%d: %s. %s',sum([sensors.valid]),numel(sensors),sensorIDs(selectedSensor),s.status,s.detail));
+ else
+  set(sensorInfo,'String',sprintf('%d/%d valid | No sensor selected.',sum([sensors.valid]),numel(sensors)));
  end
- drawTankSensors(sensorGroup,sensors,sensorIDs,ro,rd,get(showSensors,'Value'),selectedSensor);
+ drawTankSensors(sensorGroup,sensors,sensorIDs,ro,rd,get(showSensors,'Value'),selectedSensor,@selectFromModel);
 end
 function showHistory(~,~)
  cla(plotAx); grid(plotAx,'on');

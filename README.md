@@ -17,6 +17,7 @@ test_tankProject                               % project persistence round trip
 test_prepareParallelSensors                    % common-direction batch entry
 test_waterMirrorWorkspace                      % workspace graphics smoke test
 test_tankCalibrationCoverage                   % blind interval and coverage tests
+test_tankMassCenterMotion                       % centroid displacement analysis
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -323,12 +324,35 @@ angular interpolation. Select an interval to inspect its midpoint in Model
 when the snapshot is current. This is coverage analysis for known angles,
 not a noise threshold or a proof of joint volume/angle identifiability.
 
+## Selection and center-of-mass analysis
+
+Click a sensor segment, label or readout marker in the 3D view to select its
+stable ID and open Sensors. The selected-sensor list and table row marker
+(>) stay synchronized. Selecting is not editing; no solver is rerun. Disable
+camera rotation/pan tools to select individual graphic objects.
+
+Calibration plots with volume on the horizontal axis allow a click on a
+curve to select the nearest actual sample; the existing Show selected sample
+in Model button opens its state when the calibration is current. No
+interpolated sample is created. Select an angle table row in the blind
+fraction view to open its interval detail.
+
+Mass center displacement and Mass center distance use the full-tank
+centroid as the reference. They display the three signed coordinate
+differences or their Euclidean norm versus volume. The table shows these
+derived values in metres, with sampled coordinate spans and maximum sampled
+displacement. Empty fill is undefined, and the full fill displacement is
+zero. These are sample statistics, not extrema of a continuous model.
+The underlying massCenter data remain in existing project/MAT/CSV exports;
+no new calibration schema is needed.
+
 ## Interface development priorities
 
 Workspace layout, mass-center calibration, common-direction batch sensor
 entry, table-to-model navigation and table-to-geometry highlighting are implemented.
 Unsaved change tracking and blind-zone analysis are implemented.
-Next priorities: reverse sensor selection, units and additional analysis. Dragging sensor endpoints and recent projects are excluded
+Reverse sensor selection, plot-to-model navigation and sampled centroid
+motion analysis are implemented. Next priorities: units and angular analysis. Dragging sensor endpoints and recent projects are excluded
 from the current plan. Analysis views and units may follow.
 
 ## Verification

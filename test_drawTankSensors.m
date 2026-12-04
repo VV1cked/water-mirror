@@ -32,6 +32,14 @@ drawTankSensors(group,s,ids,ro,rd,true,2);
 objects=allchild(group); assert(numel(objects)==12);
 lines=objects(strcmp(get(objects,'Type'),'line'));
 assert(sum(cell2mat(get(lines,'LineWidth'))==5.5)==1);
+% Every sensor primitive dispatches its stable sensor ID (not row index).
+clicked=[]; drawTankSensors(group,s,[10;30],ro,rd,true,[],@recordClick);
+objects=allchild(group);
+assert(numel(objects)==12);
+for k=1:numel(objects)
+ cb=get(objects(k),'ButtonDownFcn'); cb(objects(k),[]);
+ assert(clicked==get(objects(k),'UserData'));
+end
 % Hide must remove every object, including hidden handles.
 drawTankSensors(group,s,ids,ro,rd,false);
 assert(isempty(allchild(group)) && ishandle(other));
@@ -48,4 +56,7 @@ assert(isempty(allchild(group)));
 drawTankSensors(group,s([]),ids([]),ro([]),rd([]),true);
 assert(isempty(allchild(group)) && ishandle(other));
 disp('Tank sensor graphics lifecycle tests passed.');
+function recordClick(id)
+ clicked=id;
+end
 end

@@ -26,5 +26,24 @@ for j=1:3
         end
     end
 end
-disp('Workspace switching smoke test passed.');
+% Synchronize table and explicit selection list without changing project data.
+set(tabs,'SelectedTab',sensors); callback(tabs,[]);
+selector=findall(f,'Tag','SensorSelector'); table=findall(f,'Tag','SensorCoordinates');
+group=findall(f,'Tag','TankSensorGraphics');
+before=get(table,'Data'); titleBefore=get(f,'Name');
+assert(size(before,1)>0);
+set(selector,'Value',2); cb=get(selector,'Callback'); cb(selector,[]);
+rows=get(table,'RowName'); assert(strcmp(rows{1},'>'));
+assert(isequaln(before,get(table,'Data')) && strcmp(titleBefore,get(f,'Name')));
+objects=allchild(group);
+assert(any(cellfun(@(x)isequal(x,before{1,1}),get(objects,'UserData'))));
+if size(before,1)>1
+    cb=get(table,'CellSelectionCallback'); cb(table,struct('Indices',[2 1]));
+    assert(get(selector,'Value')==3);
+    rows=get(table,'RowName'); assert(strcmp(rows{2},'>') && ~strcmp(rows{1},'>'));
+end
+set(selector,'Value',1); cb=get(selector,'Callback'); cb(selector,[]);
+assert(~any(strcmp(get(table,'RowName'),'>')));
+assert(isequaln(before,get(table,'Data')) && strcmp(titleBefore,get(f,'Name')));
+disp('Workspace switching and sensor selection smoke test passed.');
 end
