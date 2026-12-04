@@ -18,6 +18,14 @@ for mode=2:6
  assert(numel(z)==numel(q.x)&&numel(names)==1&&~isempty(label));
  mid=q.alpha(:)==0&q.beta(:)==0&q.volume(:)==.5;
  assert(nnz(mid)==1&&abs(z(mid)-50)<1e-10);
+ [area,~,~]=tankCalibrationPlotValues(q,14,1,1);
+ assert(abs(area(mid)-1)<1e-10);
+ half=q.volume(:)==.5;
+ expected=1./(cos(q.alpha(half)*pi/180).*cos(q.beta(half)*pi/180));
+ assert(max(abs(area(half)-expected(:)))<1e-8);
+ if mode==4||mode==5
+    assert(all(area(q.volume(:)==0|q.volume(:)==1)==0));
+ end
  [g,~,~]=tankCalibrationPlotValues(q,8,1,4);
  assert(abs(g(mid,3)-250)<1e-8);
 end

@@ -46,7 +46,7 @@ pair=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',
 angleFill=uicontrol(plotSettings,'Style','edit','Units','normalized','Position',[.51 .06 .20 .23], ...
  'String','50','TooltipString','Target fill, %','Callback',@angularInputChanged,'Tag','CalibrationFixedFill');
 angleRun=uicontrol(plotSettings,'Style','pushbutton','Units','normalized','Position',[.73 .06 .25 .23], ...
- 'String','Build plot','Enable','off','Callback',@evaluateAngles,'Tag','CalibrationBuildPlot');
+ 'String','Rebuild plot','Enable','off','Callback',@evaluateAngles,'Tag','CalibrationBuildPlot');
 plotAx=axes('Parent',page,'Units','normalized','Position',[.38 .49 .56 .29],'Tag','CalibrationAxes');
 grid(plotAx,'on');
 tableView=uitable(page,'Units','normalized','Position',[.31 .025 .67 .27], ...
@@ -69,20 +69,49 @@ function setUnits(k)
 end
 
 function angularInputChanged(~,~)
- if any(get(axesMode,'Value')==[2 3 6]), plotGrid=[]; refresh([],[]); end
+ if running, return; end
+ if any(get(axesMode,'Value')==[2 3 6]), updatePlot(); end
 end
 function axesChanged(~,~)
+ if running, return; end
  if any(get(metric,'Value')==[9 10 11]), set(axesMode,'Value',1); end
- plotGrid=[]; refresh([],[]);
+ updatePlot();
 end
 function pairChanged(~,~)
- if any(get(axesMode,'Value')==[2 3 4 5]), plotGrid=[]; end
- refresh([],[]);
+ if running, return; end
+ updatePlot();
 end
 function metricChanged(~,~)
+ if running, return; end
  preferredComponent=0;
  if any(get(metric,'Value')==[9 10 11]), set(axesMode,'Value',1); end
- refresh([],[]);
+ updatePlot();
+end
+function updatePlot()
+ % A grid contains every scalar characteristic in SI. Recalculate only
+ % if the independent axes or relevant fixed parameters have changed.
+ if running||~ishandle(page), return; end
+ mode=get(axesMode,'Value');
+ if isempty(result)||result.completedPairs==0||mode==1
+    refresh([],[]); return;
+ end
+ fill=0.5;
+ if any(mode==[2 3 6])
+    fill=str2double(get(angleFill,'String'))/100;
+    if ~isreal(fill)||~isfinite(fill)||fill<0||fill>1
+        plotGrid=[]; refresh([],[]); return;
+    end
+ end
+ pairIndex=get(pair,'Value');
+ same=~isempty(plotGrid)&&plotGrid.mode==mode;
+ if same&&any(mode==[2 3 6]), same=plotGrid.fill==fill; end
+ if same&&any(mode==[2 4])
+    same=result.curves(plotGrid.pair).betaDeg==result.curves(pairIndex).betaDeg;
+ elseif same&&any(mode==[3 5])
+    same=result.curves(plotGrid.pair).alphaDeg==result.curves(pairIndex).alphaDeg;
+ end
+ if same, refresh([],[]);
+ else, evaluateAngles([],[]); end
 end
 function componentChanged(~,~)
  preferredComponent=get(angleMetric,'Value')-1; refresh([],[]);
@@ -124,10 +153,12 @@ function evaluateAngles(~,~)
  if any(mode==[2 3 6])
     fill=str2double(get(angleFill,'String'))/100;
     if ~isreal(fill)||~isfinite(fill)||fill<0||fill>1
-        errordlg('Enter fixed fill between 0 and 100 percent.','Plot'); return;
+        plotGrid=[]; refresh([],[]); return;
     end
  end
  running=true; stopped=false; plotGrid=[]; clearSelection();
+ clearPlot(); set(tableView,'Data',cell(0,0),'ColumnName',{});
+ title(plotAx,'Calculating plot grid...');
  set([angleRun,angleFill,angleMetric,runButton,matButton,csvButton,pair,levels,metric,axesMode],'Enable','off');
  set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
  cleanup=onCleanup(@finishAngles); %#ok<NASGU>
@@ -135,7 +166,10 @@ function evaluateAngles(~,~)
  try
     plotGrid=tankCalibrationPlotGrid(result,mode,get(pair,'Value'),fill,@tick);
  catch err
-    errordlg(err.message,'Plot'); return;
+    if ishandle(page)
+        refresh([],[]); errordlg(err.message,'Plot');
+    end
+    return;
  end
  if ishandle(page), refresh([],[]); end
  function keep=tick(done,total)
@@ -199,7 +233,7 @@ function restoreState(state)
     end
     set(pair,'String',names,'Value',state.pair);
     set([pair,matButton,csvButton,angleRun],'Enable','on');
-    showStatus(); refresh([],[]);
+    showStatus(); updatePlot();
  end
  updatePlotControls();
 end
@@ -327,6 +361,10 @@ function run(~,~)
     set(pair,'String',{'No completed pairs'},'Value',1);
  end
  showStatus(); refresh([],[]);
+ % Finish the calibration before starting a derived grid calculation.
+ % A Stop request must not silently launch another calculation.
+ clear cleanup
+ if ~isempty(result)&&~result.cancelled, updatePlot(); end
  function keep=tick(done,total)
     keep=ishandle(page)&&~stopped;
     if ~keep, return; end
@@ -425,9 +463,16 @@ end
 function showGrid(m)
  mode=get(axesMode,'Value'); q=plotGrid;
  if isempty(q)||q.mode~=mode
-    title(plotAx,'Select fixed parameters and press Build plot');
+    fill=str2double(get(angleFill,'String'))/100;
+    if any(mode==[2 3 6])&&(~isreal(fill)||~isfinite(fill)||fill<0||fill>1)
+        title(plotAx,'Enter fixed fill between 0 and 100 percent');
+        msg='Invalid fixed fill; enter a value from 0 to 100.';
+    else
+        title(plotAx,'No plot grid available');
+        msg='Change plot settings or press Rebuild plot to retry.';
+    end
     set(tableView,'Data',cell(0,0),'ColumnName',{});
-    set(selectionInfo,'String','No plot grid calculated.'); return;
+    set(selectionInfo,'String',msg); return;
  end
  [z,names,label]=tankCalibrationPlotValues(q,m,result.sensorIDs,unitMode);
  X=q.x; Y=q.y;

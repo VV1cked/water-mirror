@@ -19,10 +19,8 @@ for tag={'CalibrationPlotAxes','CalibrationMetric','CalibrationComponent','Calib
 end
 for k=1:6
     set(modes,'Value',k); cb=get(modes,'Callback'); cb(modes,[]);
-    if k>1
-        assert(strcmp(get(build,'Enable'),'on'));
-        cb=get(build,'Callback'); cb(build,[]);
-    end
+    if k>1, assert(strcmp(get(build,'Enable'),'on')); end
+    % The axes callback alone must calculate and display the grid.
     assert(~io.isRunning());
     assert(~isempty(get(table,'Data')));
     assert(numel(findall(ax,'Tag','CalibrationSeries'))==2);
@@ -69,8 +67,43 @@ assert(max(zlim(ax))<2);
 set(metric,'Value',14); cb=get(metric,'Callback'); cb(metric,[]);
 assert(~isempty(findall(ax,'Type','surface')));
 saved=io.capture(); assert(saved.metric==15&&saved.plotAxes==6&&saved.plotComponent==0);
+% Mirror area is a scalar field available in every axis mode. No rebuild
+% button may be needed after changing axes, fill or the fixed angle.
+fill=findall(page,'Tag','CalibrationFixedFill');
+pair=findall(page,'Tag','CalibrationFixedAngles');
+for k=1:6
+    set(modes,'Value',k); cb=get(modes,'Callback'); cb(modes,[]);
+    plotted=findall(ax,'Tag','CalibrationSeries');
+    assert(numel(plotted)==1&&~isempty(get(table,'Data')));
+    if k>=4, assert(strcmp(get(plotted,'Type'),'surface'));
+    else, assert(strcmp(get(plotted,'Type'),'line')); end
+    if any(k==[2 3 6])
+        set(fill,'String','35'); cb=get(fill,'Callback'); cb(fill,[]);
+        d=get(table,'Data'); assert(all(abs(cell2mat(d(:,4))-35)<1e-10));
+        assert(all(isfinite(cell2mat(d(:,5))))&&all(strcmp(d(:,end),'OK')));
+        set(fill,'String','0'); cb(fill,[]);
+        d=get(table,'Data'); assert(all(cell2mat(d(:,4))==0)&&all(cell2mat(d(:,5))==0));
+        set(fill,'String','50'); cb(fill,[]);
+    end
+    if any(k==[2 3 4 5])
+        set(pair,'Value',1); cb=get(pair,'Callback'); cb(pair,[]);
+        d=get(table,'Data');
+        if any(k==[2 4]), fixed=2; else, fixed=1; end
+        assert(all(cell2mat(d(:,fixed))==-10));
+        set(pair,'Value',5); cb(pair,[]);
+        d=get(table,'Data'); assert(all(cell2mat(d(:,fixed))==0));
+    end
+end
+% Invalid draft fill must not display a previous surface as new data.
+set(fill,'String','101'); cb=get(fill,'Callback'); cb(fill,[]);
+assert(isempty(findall(ax,'Tag','CalibrationSeries'))&&isempty(get(table,'Data')));
+set(fill,'String','50'); cb(fill,[]);
+assert(numel(findall(ax,'Tag','CalibrationSeries'))==1);
+% Loading a project with an angular view rebuilds that plot automatically.
+io.restore(saved); assert(~isempty(findall(ax,'Type','surface')));
 % Legacy angular metric still restores as a two-angle plot.
 state.metric=14; io.restore(state); assert(get(modes,'Value')==6&&get(metric,'Value')==8);
+assert(~isempty(findall(ax,'Type','surface')));
 pos=get(ax,'Position'); tb=get(table,'Position'); assert(pos(2)>tb(2)+tb(4)+.1);
 disp('Calibration plot panel smoke test passed.');
 function [m,x,i]=snapshot
