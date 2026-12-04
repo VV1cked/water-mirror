@@ -46,6 +46,21 @@ for a=[-.71 0 .45]
   assert(abs(slope-A)<1e-7);
  end
 end
+% Rounded STL: exercise the exact GUI postprocess at the default pose,
+% plus near-empty cuts with no fully submerged surface triangles.
+root=fileparts(mfilename('fullpath'));
+[pr,tr]=readTankSTL(fullfile(root,'examples','rounded_tank.stl'));
+rounded=prepareTankMesh(pr,tr);
+n=[-sin(20*pi/180);cos(20*pi/180)*sin(25*pi/180);cos(20*pi/180)*cos(25*pi/180)];
+[gFullRound,VFullRound]=meshMassCenter(rounded,n,max(rounded.P*n)+rounded.scale);
+assert(norm(gFullRound-[1.35;0;.5])<1e-10);
+for fraction=[.00001 .001 .5 .999]
+ d=meshLevel(rounded,n,fraction*rounded.capacity); assert(d.converged);
+ [g,Vg]=meshMassCenter(rounded,n,d.h);
+ [gg,Vgg]=meshMassCenter(rounded,-n,-d.h);
+ assert(all(isfinite(g)) && all(isfinite(gg)));
+ assert(abs(Vg-d.volume)<1e-12 && norm(Vg*g+Vgg*gg-VFullRound*gFullRound)<1e-11);
+end
 % Bad topology must fail.
 failed=false; try, prepareTankMesh(P,T(1:end-1,:)); catch, failed=true; end; assert(failed);
 % Independent ODE/direct comparison over the slider range.

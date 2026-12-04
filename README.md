@@ -18,6 +18,10 @@ the coordinate panel reports both centers in tank coordinates and their distance
 Uniform liquid density is assumed. The empty tank has no mass center; the full
 tank displays its volume centroid even though no free surface exists.
 Mass-center postprocessing is outside solver timing and is not run inside the iterations.
+A mass-center failure does not invalidate an already drawn free surface. The GUI
+reports the failed stage; the Command Window prints the original exception,
+source stack and resolved geometry function paths. If an old copy shadows the
+updated files, use `which meshGeometry -all` and `which meshMassCenter -all`.
 Use the history selector to switch between accepted integration steps and direct
 root evaluations. ODE drift sampling is optional and is never fed back to the solver.
 Timing excludes drawing and diagnostic volume sampling; ODE horizontal initial

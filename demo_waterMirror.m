@@ -81,14 +81,10 @@ function update(~,~)
    set(massInfo,'String','Mass center: undefined (empty tank).');
   else
    hfull=max(mesh.Q*n)+mesh.anchor*n+mesh.scale;
-   [g,Vfull]=meshMassCenter(mesh,n,hfull);
-   if Vfull>0 && all(isfinite(g))
-    if get(mode,'Value')~=3, setPoint(gO,g); end
-    if get(mode,'Value')~=2, setPoint(gD,g); end
-    set(massInfo,'String',sprintf('Full tank mass center, m:\n[%+.6f %+.6f %+.6f]',g));
-   else
-    set(massInfo,'String','Full tank mass center unavailable.');
-   end
+   [g,info]=showMass(mesh,n,hfull,gO,'Full tank');
+   if get(mode,'Value')==3, setPoint(gO,nan(3,1)); end
+   if get(mode,'Value')~=2, setPoint(gD,g); end
+   set(massInfo,'String',info);
   end
   showHistory([],[]); return;
  end
@@ -102,8 +98,8 @@ function update(~,~)
    opts=odeset('RelTol',1e-9,'AbsTol',1e-10*mesh.scale,'MaxStep',.025);
    sol=waterMirror(@(nn,hh)meshSection(mesh,nn,hh),ref.h,[0;0],ang,opts);
    if ~sol.stats.completed, error('Incomplete integration.'); end
-   hO=sol.hFinal; [cc,A,V,S,go]=meshGeometry(mesh,n,hO,'both'); drawSurface(lineO,cO,S,cc);
-   setPoint(gO,go); massText=[massText sprintf('ODE    G = [%+.6f %+.6f %+.6f] m\n',go)];
+   hO=sol.hFinal; [cc,A,V,S]=meshGeometry(mesh,n,hO,'both'); drawSurface(lineO,cO,S,cc);
+   [go,infoO]=showMass(mesh,n,hO,gO,'ODE'); massText=[massText infoO];
    N=sol.stats.acceptedSteps; drift=nan(N+1,1); drift(end)=V-target; dc=1; maxText='not sampled';
    if get(diag,'Value')
     timer=tic;
@@ -116,22 +112,34 @@ function update(~,~)
     '  h0 %.9g | setup %d calls / %.4gs (cached)\n' ...
     '  diagnostic calls %d | max drift %s\n' ...
     '  dt min/mean/max %.3g / %.3g / %.3g\n'],hO,A,V-target,N,sol.stats.rhsCalls,sol.stats.elapsedSeconds,ref.h,ref.calls,ref.seconds,dc,maxText,min(sol.stats.stepSizes),mean(sol.stats.stepSizes),max(sol.stats.stepSizes))];
-  catch err, msg=[msg sprintf('ODE FAILED: %s\n',err.message)]; end
+  catch err
+   msg=[msg sprintf('ODE FAILED: %s\n',err.message)];
+   reportFailure('ODE',err);
+   if ~all(isfinite(go)) && isempty(massText)
+    massText=sprintf('ODE mass center: calculation failed; see Command Window.\n');
+   end
+  end
  end
  if method~=2
   try
    d=meshLevel(mesh,n,target); directData=d.history;
    if ~d.converged, error('Root not regular or did not converge.'); end
-   hD=d.h; [cc,~,~,S,gd]=meshGeometry(mesh,n,hD,'both'); drawSurface(lineD,cD,S,cc);
-   setPoint(gD,gd); massText=[massText sprintf('Direct G = [%+.6f %+.6f %+.6f] m\n',gd)];
+   hD=d.h; [cc,~,~,S]=meshGeometry(mesh,n,hD,'section'); drawSurface(lineD,cD,S,cc);
+   [gd,infoD]=showMass(mesh,n,hD,gD,'Direct'); massText=[massText infoD];
    msg=[msg sprintf('Direct h %.10g | A %.7g | dV %+.3e\n  steps %d | combined calls %d | solve %.4gs\n',hD,d.area,d.volume-target,d.steps,d.calls,d.seconds)];
-  catch err, msg=[msg sprintf('DIRECT FAILED: %s\n',err.message)]; end
+  catch err
+   msg=[msg sprintf('DIRECT FAILED: %s\n',err.message)];
+   reportFailure('Direct',err);
+   if ~all(isfinite(gd))
+    massText=[massText sprintf('Direct mass center: calculation failed; see Command Window.\n')];
+   end
+  end
  end
  if isfinite(hO)&&isfinite(hD), msg=[msg sprintf('ODE - direct: dh = %+.3e m\n',hO-hD)]; end
  if all(isfinite(go)) && all(isfinite(gd))
   massText=[massText sprintf('Mass center difference: %.3e m',norm(go-gd))];
  end
- if isempty(massText), massText='Mass center unavailable.'; end
+ if isempty(massText), massText='No valid solution; see Command Window.'; end
  set(massInfo,'String',massText);
  set(summary,'String',msg); if method==3, set(history,'Value',2); elseif method==2, set(history,'Value',1); end
  showHistory([],[]);
@@ -154,6 +162,29 @@ end
 function out=scientific(x,cols,ncols)
 if isempty(x), out=cell(0,ncols); return; end
 out=num2cell(x); for k=cols, for j=1:size(x,1), out{j,k}=sprintf('%+.3e',x(j,k)); end, end
+end
+function [g,info]=showMass(mesh,n,h,marker,method)
+% A failed optional postprocess must not discard a valid free surface.
+g=nan(3,1);
+try
+ [candidate,V]=meshMassCenter(mesh,n,h);
+ if V<=0 || any(~isfinite(candidate))
+  error('demo_waterMirror:MassCenter','No finite mass center for volume %.17g.',V);
+ end
+ setPoint(marker,candidate); g=candidate;
+ info=sprintf('%s G = [%+.6f %+.6f %+.6f] m\n',method,g);
+catch err
+ setPoint(marker,g);
+ reportFailure([method ' mass center'],err);
+ info=sprintf('%s mass center failed: see Command Window.\n',method);
+end
+end
+function reportFailure(stage,err)
+fprintf(2,'water-mirror: %s: %s (%s)\n',stage,err.message,err.identifier);
+for k=1:numel(err.stack)
+ fprintf(2,'  %s:%d (%s)\n',err.stack(k).file,err.stack(k).line,err.stack(k).name);
+end
+fprintf(2,'  meshGeometry: %s\n  meshMassCenter: %s\n',which('meshGeometry'),which('meshMassCenter'));
 end
 function setPoint(p,g)
 set(p,'XData',g(1),'YData',g(2),'ZData',g(3));

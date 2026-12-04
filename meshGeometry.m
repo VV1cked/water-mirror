@@ -21,7 +21,7 @@ wantG=wantV && nargout>=5 && ~full && ~empty;
 if wantV
     flux=mesh.N*n/6;
     wet=nd==0; V=sum(sum(D(wet,:),2).*flux(wet));
-    if wantG
+    if wantG && any(wet)
         G=triangleMoment(Q(T(wet,1),:),Q(T(wet,2),:),Q(T(wet,3),:), ...
             D(wet,1),D(wet,2),D(wet,3),3*flux(wet),n);
     end
@@ -95,6 +95,9 @@ function G=triangleMoment(a,b,c,sa,sb,sc,projectedArea,n)
 % q is relative to mesh.anchor, s=n'*q-hl. The vector field's
 % componentwise divergence is q, and its flux on the water plane is zero.
 % projectedArea is the signed area times n dot the unit wall normal.
+if isempty(sa), G=zeros(1,3); return; end
+% Explicit column shape for scalar and singleton batches on older MATLAB.
+sa=sa(:); sb=sb(:); sc=sc(:); projectedArea=projectedArea(:);
 S=sa+sb+sc;
 SQ=bsxfun(@times,a,sa)+bsxfun(@times,b,sb)+bsxfun(@times,c,sc);
 meanSQ=(bsxfun(@times,a+b+c,S)+SQ)/12;
