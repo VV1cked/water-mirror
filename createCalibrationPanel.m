@@ -3,7 +3,7 @@ function [markChanged,projectIO] = createCalibrationPanel(page,getSnapshot,showM
 % getSnapshot returns the current mesh, sensor coordinates and IDs.
 if nargin<3, showModel=[]; end
 if nargin<4, onChanged=@()[]; end
-result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[]; unitMode=1; u=tankDisplayUnits(unitMode); angular=[];
+result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[]; unitMode=1; u=tankDisplayUnits(unitMode); plotGrid=[]; preferredComponent=1;
 settings=uipanel('Parent',page,'Title','Calibration settings','Units','normalized','Position',[.015 .02 .27 .96]);
 uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .91 .92 .07], ...
  'String','Angles (deg) and mirror sampling','HorizontalAlignment','left');
@@ -24,71 +24,108 @@ csvButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position
 info=uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .21 .92 .17], ...
  'String','Set angles and run. All sensors must be valid.','HorizontalAlignment','left');
 pair=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.31 .92 .34 .055], ...
- 'String',{'No data'},'Enable','off','Callback',@refresh);
+ 'String',{'No data'},'Enable','off','Callback',@pairChanged,'TooltipString','Fixed angle(s) from selected pair');
 uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .185 .92 .025], ...
- 'String','Angular slice: fill, %','HorizontalAlignment','left');
+ 'String','Fixed fill, %','HorizontalAlignment','left');
 angleFill=uicontrol(settings,'Style','edit','Units','normalized','Position',[.04 .13 .43 .055], ...
  'String','50','TooltipString','Target fill, %','Callback',@angularInputChanged);
 angleRun=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.49 .13 .47 .055], ...
- 'String','Evaluate angles','Enable','off','Callback',@evaluateAngles);
-angleMetric=uicontrol(settings,'Style','popupmenu','Units','normalized','Position',[.04 .055 .92 .055], ...
- 'String',{'Gx','Gy','Gz'},'Callback',@refresh);
+ 'String','Build plot','Enable','off','Callback',@evaluateAngles,'Tag','CalibrationBuildPlot');
+angleMetric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.64 .86 .34 .05], ...
+ 'String',{'Component'},'Callback',@componentChanged,'Tag','CalibrationComponent');
 metric=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.67 .92 .31 .055], ...
- 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory','Blind zones (intervals)','Blind fraction by angles','Mass center displacement','Mass center distance','Angular slice at fill'},'Callback',@refresh);
-plotAx=axes('Parent',page,'Units','normalized','Position',[.37 .43 .59 .43]);
+ 'String',{'Wet fraction, %','Wet length, m','h(V), m','Sensitivity, m/m^3','Active sensors','Sensitivity left','Sensitivity right','Mass center XYZ','Mass center trajectory','Blind zones (intervals)','Blind fraction by angles','Mass center displacement','Mass center distance','Mirror area, m^2'},'Callback',@metricChanged,'Tag','CalibrationMetric');
+axesMode=uicontrol(page,'Style','popupmenu','Units','normalized','Position',[.31 .86 .31 .05], ...
+ 'String',{'V','Alpha','Beta','V - Alpha','V - Beta','Alpha - Beta'},'Callback',@axesChanged,'Tag','CalibrationPlotAxes','TooltipString','Plot axes: one variable or two-variable surface');
+plotAx=axes('Parent',page,'Units','normalized','Position',[.38 .49 .56 .31],'Tag','CalibrationAxes');
 grid(plotAx,'on');
-tableView=uitable(page,'Units','normalized','Position',[.31 .025 .67 .31], ...
- 'RowName',[],'Data',cell(0,0),'ColumnEditable',false,'CellSelectionCallback',@selectRow);
-showButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.31 .345 .26 .055], ...
+tableView=uitable(page,'Units','normalized','Position',[.31 .025 .67 .27], ...
+ 'RowName',[],'Data',cell(0,0),'ColumnEditable',false,'CellSelectionCallback',@selectRow,'Tag','CalibrationResults');
+showButton=uicontrol(page,'Style','pushbutton','Units','normalized','Position',[.31 .305 .26 .055], ...
  'String','Show selected sample in Model','Enable','off','Callback',@openSample);
-selectionInfo=uicontrol(page,'Style','text','Units','normalized','Position',[.58 .345 .40 .055], ...
+selectionInfo=uicontrol(page,'Style','text','Units','normalized','Position',[.58 .305 .40 .055], ...
  'HorizontalAlignment','left','String','Select a sample on the plot or in the table.');
 markChanged=@invalidate;
 projectIO=struct('capture',@captureState,'restore',@restoreState,'isRunning',@isRunning,'setUnits',@setUnits);
+updatePlotControls();
 
 function setUnits(k)
  unitMode=k; u=tankDisplayUnits(k);
  names=get(metric,'String');
  names{2}=['Wet length, ' u.lengthName]; names{3}=['h(V), ' u.lengthName];
- names{4}=['Sensitivity, ' u.sensitivityName];
+ names{4}=['Sensitivity, ' u.sensitivityName]; names{14}=['Mirror area, ' u.areaName];
  set(metric,'String',names);
  refresh([],[]);
 end
 
 function angularInputChanged(~,~)
- angular=[];
- if get(metric,'Value')==14, refresh([],[]); end
+ if any(get(axesMode,'Value')==[2 3 6]), plotGrid=[]; refresh([],[]); end
+end
+function axesChanged(~,~)
+ if any(get(metric,'Value')==[9 10 11]), set(axesMode,'Value',1); end
+ plotGrid=[]; refresh([],[]);
+end
+function pairChanged(~,~)
+ if any(get(axesMode,'Value')==[2 3 4 5]), plotGrid=[]; end
+ refresh([],[]);
+end
+function metricChanged(~,~)
+ preferredComponent=1;
+ if any(get(metric,'Value')==[9 10 11]), set(axesMode,'Value',1); end
+ refresh([],[]);
+end
+function componentChanged(~,~)
+ preferredComponent=get(angleMetric,'Value'); refresh([],[]);
+end
+function updatePlotControls()
+ m=get(metric,'Value'); mode=get(axesMode,'Value');
+ scalar=~any(m==[9 10 11]); hasData=~isempty(result)&&result.completedPairs>0;
+ set(axesMode,'Enable',onOff(scalar&&~running));
+ set(angleFill,'Enable',onOff(scalar&&any(mode==[2 3 6])&&~running));
+ set(angleRun,'Enable',onOff(scalar&&mode>1&&hasData&&~running));
+ set(angleMetric,'Enable',onOff(scalar&&mode>1&&hasData&&~isempty(plotGrid)&&~running));
+ set(pair,'Enable',onOff(hasData&&mode~=6&&~running));
+end
+function s=onOff(tf)
+ if tf, s='on'; else, s='off'; end
 end
 function evaluateAngles(~,~)
- if running||isempty(result)||result.completedPairs==0, return; end
- fill=str2double(get(angleFill,'String'));
- if ~isreal(fill)||~isfinite(fill)||fill<0||fill>100
-    errordlg('Enter target fill between 0 and 100 percent.','Angular slice'); return;
+ mode=get(axesMode,'Value');
+ if running||isempty(result)||result.completedPairs==0||mode==1, return; end
+ fill=0.5;
+ if any(mode==[2 3 6])
+    fill=str2double(get(angleFill,'String'))/100;
+    if ~isreal(fill)||~isfinite(fill)||fill<0||fill>1
+        errordlg('Enter fixed fill between 0 and 100 percent.','Plot'); return;
+    end
  end
- running=true; stopped=false; angular=[]; clearSelection();
- set([angleRun,angleFill,angleMetric,runButton,matButton,csvButton,pair,levels,metric],'Enable','off');
+ running=true; stopped=false; plotGrid=[]; clearSelection();
+ set([angleRun,angleFill,angleMetric,runButton,matButton,csvButton,pair,levels,metric,axesMode],'Enable','off');
  set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
  cleanup=onCleanup(@finishAngles); %#ok<NASGU>
+ timer=tic; last=-Inf;
  try
-    angular=tankAngularSlice(result,fill/100,@tick);
+    plotGrid=tankCalibrationPlotGrid(result,mode,get(pair,'Value'),fill,@tick);
  catch err
-    errordlg(err.message,'Angular slice'); return;
+    errordlg(err.message,'Plot'); return;
  end
- if ishandle(page), set(metric,'Value',14); refresh([],[]); end
+ if ishandle(page), refresh([],[]); end
  function keep=tick(done,total)
     keep=ishandle(page)&&~stopped;
     if ~keep, return; end
-    set(info,'String',sprintf('Angular slice: %d / %d angle pairs',done,total));
-    drawnow;
+    elapsed=toc(timer);
+    if elapsed-last>=.15
+        set(info,'String',sprintf('Plot grid: %d / %d samples',done,total)); drawnow; last=elapsed;
+    end
     keep=ishandle(page)&&~stopped;
  end
 end
 function finishAngles()
  running=false;
  if ~ishandle(page), return; end
- set([angleRun,angleFill,angleMetric,runButton,matButton,csvButton,pair,levels,metric],'Enable','on');
+ set([runButton,matButton,csvButton,levels,metric],'Enable','on');
  set(ranges,'ColumnEditable',true(1,3)); set(stopButton,'Enable','off');
- showStatus(); onChanged();
+ updatePlotControls(); showStatus(); onChanged();
 end
 function settingsChanged(~,~)
  onChanged();
@@ -98,15 +135,26 @@ function tf=isRunning()
 end
 function state=captureState()
  if running, error('Stop calibration before saving the project.'); end
+ code=get(metric,'Value'); if code==14, code=15; end
  state=struct('ranges',get(ranges,'Data'),'levelsText',get(levels,'String'), ...
-    'metric',get(metric,'Value'),'pair',get(pair,'Value'),'result',result,'stale',stale);
+    'metric',code,'pair',get(pair,'Value'),'result',result,'stale',stale, ...
+    'plotAxes',get(axesMode,'Value'),'fixedFillText',get(angleFill,'String'),'plotComponent',preferredComponent);
 end
 function restoreState(state)
  % Caller validates the complete project before changing live state.
  if running, error('Stop calibration before opening a project.'); end
- result=state.result; coverage=[]; angular=[]; stale=state.stale; stopped=false; clearSelection();
+ result=state.result; coverage=[]; plotGrid=[]; stale=state.stale; stopped=false; clearSelection();
  set(ranges,'Data',state.ranges); set(levels,'String',state.levelsText);
- set(metric,'Value',state.metric);
+ code=state.metric; set(axesMode,'Value',1);
+ if code==14, code=8; set(axesMode,'Value',6); elseif code==15, code=14; end
+ if isfield(state,'plotAxes'), set(axesMode,'Value',state.plotAxes); end
+ if any(code==[9 10 11]), set(axesMode,'Value',1); end
+ if isfield(state,'fixedFillText'), set(angleFill,'String',state.fixedFillText); else, set(angleFill,'String','50'); end
+ % The component list is regenerated when a grid exists. Keep its saved
+ % index independently until then; clamp against the available components.
+ set(angleMetric,'Value',1,'String',{'Component'});
+ if isfield(state,'plotComponent'), preferredComponent=state.plotComponent; else, preferredComponent=1; end
+ set(metric,'Value',code);
  set(pair,'Value',1); set(tableView,'Data',cell(0,0),'ColumnName',{});
  colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx); grid(plotAx,'on');
  set([pair,matButton,csvButton,angleRun],'Enable','off');
@@ -125,6 +173,7 @@ function restoreState(state)
     set([pair,matButton,csvButton,angleRun],'Enable','on');
     showStatus(); refresh([],[]);
  end
+ updatePlotControls();
 end
 
 function selectRow(~,event)
@@ -132,11 +181,10 @@ function selectRow(~,event)
  if isempty(event.Indices), clearSelection(); return; end
  c=result.curves(get(pair,'Value')); j=event.Indices(1,1);
  m=get(metric,'Value');
- if m==14
-    if isempty(angular)||j>numel(angular.rows), return; end
-    if ~angular.rows(j).valid, return; end
+ if get(axesMode,'Value')>1
+    if isempty(plotGrid)||j>numel(plotGrid.valid)||~plotGrid.valid(j), clearSelection(); return; end
     selectedRow=j;
-    set(selectionInfo,'String',sprintf('Alpha %g, beta %g deg',angular.rows(j).alphaDeg,angular.rows(j).betaDeg));
+    set(selectionInfo,'String',sprintf('V=%.6g %s | alpha=%g beta=%g',plotGrid.volume(j)*u.volume,u.volumeName,plotGrid.alpha(j),plotGrid.beta(j)));
     if ~stale&&~isempty(showModel), set(showButton,'Enable','on'); end
     return;
  end
@@ -165,7 +213,7 @@ end
 function pickSample(src,~)
  if running||isempty(result)||~strcmp(get(ancestor(page,'figure'),'SelectionType'),'normal'), return; end
  m=get(metric,'Value');
- if any(m==[9 10 11]), return; end
+ if any(m==[9 10 11])||get(axesMode,'Value')>1, return; end
  c=result.curves(get(pair,'Value'));
  point=get(plotAx,'CurrentPoint');
  xx=get(src,'XData'); yy=get(src,'YData');
@@ -188,9 +236,9 @@ function openSample(~,~)
     ~isequal(xyz,result.sensorXYZ)||~isequal(ids,result.sensorIDs)
   invalidate(); return;
  end
- if get(metric,'Value')==14
-    if isempty(angular)||selectedRow>numel(angular.rows)||~angular.rows(selectedRow).valid, return; end
-    row=angular.rows(selectedRow); showModel(row.alphaDeg,row.betaDeg,angular.targetVolume); return;
+ if get(axesMode,'Value')>1
+    if isempty(plotGrid)||selectedRow>numel(plotGrid.valid)||~plotGrid.valid(selectedRow), return; end
+    j=selectedRow; showModel(plotGrid.alpha(j),plotGrid.beta(j),plotGrid.volume(j)); return;
  end
  c=result.curves(get(pair,'Value'));
  if get(metric,'Value')==10
@@ -215,7 +263,7 @@ function run(~,~)
     [mesh,xyz,ids]=getSnapshot();
     % Validate before replacing a previous result.
     validateattributes(count,{'numeric'},{'real','finite','scalar','integer','>=',2,'<=',2001});
-    if isempty(ids), error('Add at least one valid sensor in Sensors.'); end
+    if isempty(ids), error('Add at least one valid sensor in Model.'); end
     if numel(a)*numel(b)*(count+2*numel(ids))>200000 || ...
        numel(a)*numel(b)*(count+2*numel(ids))*numel(ids)>2000000
         error('Too many samples. Reduce ranges or sample count.');
@@ -225,8 +273,8 @@ function run(~,~)
  catch err
     errordlg(err.message,'Calibration settings'); return;
  end
- running=true; stopped=false; stale=false; result=[]; coverage=[]; angular=[]; clearSelection();
- set([runButton,matButton,csvButton,pair,levels,angleRun],'Enable','off');
+ running=true; stopped=false; stale=false; result=[]; coverage=[]; plotGrid=[]; clearSelection();
+ set([runButton,matButton,csvButton,pair,levels,angleRun,angleFill,angleMetric,metric,axesMode],'Enable','off');
  set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
  set(pair,'Value',1,'String',{'Calculating...'}); set(tableView,'Data',cell(0,0));
  colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx);
@@ -270,12 +318,12 @@ end
 function finish()
  running=false;
  if ~ishandle(page), return; end
- set([runButton,levels],'Enable','on'); set(ranges,'ColumnEditable',true(1,3));
+ set([runButton,levels,metric],'Enable','on'); set(ranges,'ColumnEditable',true(1,3));
  set(stopButton,'Enable','off');
  if ~isempty(result)&&result.completedPairs>0
     set([pair,matButton,csvButton,angleRun],'Enable','on');
  end
- onChanged();
+ updatePlotControls(); onChanged();
 end
 function showStatus()
  if isempty(result), return; end
@@ -286,16 +334,17 @@ function showStatus()
  set(info,'String',msg);
 end
 function refresh(~,~)
+ updatePlotControls();
  if isempty(result)||result.completedPairs==0||~ishandle(page), return; end
  clearSelection();
  c=result.curves(get(pair,'Value')); ids=result.sensorIDs; ns=numel(ids);
  colorbar(plotAx,'off'); legend(plotAx,'off'); cla(plotAx); hold(plotAx,'on');
  set(plotAx,'XLimMode','auto','YLimMode','auto','ZLimMode','auto','CLimMode','auto', ...
-    'Position',[.37 .43 .59 .43]);
- axis(plotAx,'normal'); view(plotAx,2); zlabel(plotAx,'');
+    'Position',[.38 .49 .56 .31]);
+ axis(plotAx,'normal'); view(plotAx,2); xlabel(plotAx,''); ylabel(plotAx,''); zlabel(plotAx,'');
  x=100*c.volume/result.capacity; m=get(metric,'Value');
- if m==14
-    showAngular(); hold(plotAx,'off'); return;
+ if get(axesMode,'Value')>1
+    showGrid(m); hold(plotAx,'off'); return;
  end
  if m==10||m==11
     showCoverage(m); hold(plotAx,'off'); return;
@@ -312,6 +361,8 @@ function refresh(~,~)
     y=c.sensitivityLeft*u.sensitivity; ylabel(plotAx,['Left dL/dV, ' u.sensitivityName]);
  elseif m==7
     y=c.sensitivityRight*u.sensitivity; ylabel(plotAx,['Right dL/dV, ' u.sensitivityName]);
+ elseif m==14
+    y=c.area*u.area; ylabel(plotAx,['Mirror area, ' u.areaName]);
  elseif m==8
     y=c.massCenter*u.length; ylabel(plotAx,['Mass center, ' u.lengthName]);
  elseif m==9
@@ -363,44 +414,49 @@ function refresh(~,~)
  end
  set(tableView,'ColumnName',columns,'Data',data);
 end
-function showAngular()
- ids=result.sensorIDs; names={'Gx','Gy','Gz'};
- for j=1:numel(ids), names{end+1}=sprintf('S%d wet %%',ids(j)); end
- old=get(angleMetric,'Value'); set(angleMetric,'Value',1,'String',names);
- set(angleMetric,'Value',min(old,numel(names)));
- if isempty(angular)||isempty(angular.rows)
-    title(plotAx,'Enter fill (%) and press Evaluate angles');
+function showGrid(m)
+ mode=get(axesMode,'Value'); q=plotGrid;
+ if isempty(q)||q.mode~=mode
+    title(plotAx,'Select fixed parameters and press Build plot');
     set(tableView,'Data',cell(0,0),'ColumnName',{});
-    set(selectionInfo,'String','No angular slice calculated.'); return;
+    set(selectionInfo,'String','No plot grid calculated.'); return;
  end
- rows=angular.rows; n=numel(rows);
- values=nan(n,3+numel(ids)); valid=[rows.valid].';
- for j=1:n
-    values(j,:)=[rows(j).massCenter*u.length,100*rows(j).wetFraction];
+ [z,names,label]=tankCalibrationPlotValues(q,m,result.sensorIDs,unitMode);
+ set(angleMetric,'Value',1,'String',names);
+ choice=min(preferredComponent,numel(names)); set(angleMetric,'Value',choice); preferredComponent=choice;
+ v=z(:,choice); vv=v; vv(~isfinite(vv))=NaN;
+ X=q.x; Y=q.y;
+ switch mode
+    case 2, xl='Alpha, deg'; yl=''; fixed=sprintf('fill %.5g%% | beta %g deg',100*q.fill,result.curves(q.pair).betaDeg);
+    case 3, xl='Beta, deg'; yl=''; fixed=sprintf('fill %.5g%% | alpha %g deg',100*q.fill,result.curves(q.pair).alphaDeg);
+    case 4, X=100*X; xl='Tank fill, %'; yl='Alpha, deg'; fixed=sprintf('beta %g deg',result.curves(q.pair).betaDeg);
+    case 5, X=100*X; xl='Tank fill, %'; yl='Beta, deg'; fixed=sprintf('alpha %g deg',result.curves(q.pair).alphaDeg);
+    case 6, xl='Alpha, deg'; yl='Beta, deg'; fixed=sprintf('fill %.5g%%',100*q.fill);
  end
- choice=get(angleMetric,'Value'); v=values(:,choice);
- a=[rows.alphaDeg].'; b=[rows.betaDeg].';
- good=valid&isfinite(v);
- if any(good)
-    scatter(plotAx,b(good),a(good),65,v(good),'filled');
-    colormap(plotAx,parula(64));
-    if choice>3, caxis(plotAx,[0 100]); else, caxis(plotAx,'auto'); end
-    colorbar(plotAx);
+ if mode<=3
+    plot(plotAx,X(:),vv,'.-','LineWidth',1.5); ylabel(plotAx,label); view(plotAx,2);
+ else
+    Z=reshape(vv,size(X));
+    if size(X,1)>1&&size(X,2)>1
+        surf(plotAx,X,Y,Z,'FaceColor','flat','EdgeColor',[.3 .3 .3]);
+    end
+    % Show valid samples even if all neighbouring faces are missing.
+    good=isfinite(Z);
+    if any(good(:)), scatter3(plotAx,X(good),Y(good),Z(good),18,Z(good),'filled'); end
+    ylabel(plotAx,yl); zlabel(plotAx,label); view(plotAx,3);
+    if any(good(:)), colorbar(plotAx); end
  end
- if any(~good), plot(plotAx,b(~good),a(~good),'kx','MarkerSize',8); end
- xlabel(plotAx,'Beta, deg'); ylabel(plotAx,'Alpha, deg');
- unit='%'; if choice<=3, unit=u.lengthName; end
- title(plotAx,sprintf('%s (%s) at %.5g%% fill | %d/%d evaluated',names{choice},unit,angular.fill*100,n,angular.total));
- columns={'Alpha, deg','Beta, deg','Volume residual, m^3',['Gx, ' u.lengthName],['Gy, ' u.lengthName],['Gz, ' u.lengthName]};
- columns=[columns,names(4:end),{'Status'}];
- data=num2cell([a,b,[rows.residual].',values]);
- for j=1:n
-    for k=3:size(data,2), if ~isfinite(data{j,k}), data{j,k}='N/A'; end, end
+ xlabel(plotAx,xl); grid(plotAx,'on');
+ title(plotAx,sprintf('%s | %s',names{choice},fixed),'Interpreter','none');
+ columns={'Alpha, deg','Beta, deg',['V, ' u.volumeName],'Fill, %',[names{choice} ' | ' label],'Status'};
+ data=num2cell([q.alpha(:),q.beta(:),q.volume(:)*u.volume,100*q.volume(:)/q.capacity,v]);
+ for j=1:numel(v)
+    if isnan(v(j)), data{j,5}='N/A';
+    elseif isinf(v(j)), if v(j)>0, data{j,5}='+Inf (limit)'; else, data{j,5}='-Inf (limit)'; end
+    end
  end
- data=[data,{rows.status}.'];
- set(tableView,'Data',data,'ColumnName',columns);
- set(selectionInfo,'String','Select a valid angle row to open Model. X = unavailable value.');
- grid(plotAx,'on');
+ set(tableView,'ColumnName',columns,'Data',[data,q.status]);
+ set(selectionInfo,'String',sprintf('%d/%d valid samples | select a row to open Model',sum(q.valid(:)),numel(q.valid)));
 end
 function showCoverage(m)
  if isempty(coverage), coverage=tankCalibrationCoverage(result); end

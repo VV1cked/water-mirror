@@ -24,6 +24,8 @@ test_tankCalibrationCoverage                   % blind interval and coverage tes
 test_tankMassCenterMotion                       % centroid displacement analysis
 test_tankDisplayUnits                           % presentation unit factors
 test_tankAngularSlice                           % equal-volume angular comparison
+test_tankCalibrationPlotGrid                    % angle curves and volume-angle surfaces
+test_calibrationPlotPanel                       % GUI axes, surface and spacing smoke test
 ```
 
 The GUI retains two angle sliders, target volume slider and exact volume entry,
@@ -364,16 +366,35 @@ numerical data (MAT, project and CSV) remain SI. Display units are saved
 as optional project metadata; older projects default to SI. Changing the
 display units alone does not mark the project dirty or rerun a solver.
 
-Angular slice at fill evaluates every completed angle pair at one requested
+The Alpha - Beta plot evaluates every completed angle pair at one requested
 fill percentage using meshLevel on the saved calibration geometry (to the existing solver's
 volume tolerance), not interpolation of unequal volume grids. Select the fill percentage and
-Evaluate angles; the selector chooses Gx/Gy/Gz or any sensor's wet percent.
-The scatter and table show calculated angle pairs only. Nonconvergent or
-nonregular levels are reported, not silently approximated. Empty centroid
-coordinates are unavailable. Stop retains evaluated rows; this derived
-analysis is session-local and can be recomputed from the saved calibration.
-A valid row opens Model at the target volume if the snapshot is current.
-The residual column remains explicitly in SI.
+Build plot; the characteristic and component selectors choose the displayed quantity.
+The surface and table show available angle pairs; missing or nonconvergent
+levels are reported, not silently approximated. Empty centroid coordinates
+are unavailable. Stop retains evaluated samples. A valid row opens Model
+at the target volume if the snapshot is current.
+
+## Calibration plot axes
+
+Select V, Alpha, Beta, V - Alpha, V - Beta or Alpha - Beta in Plot axes.
+V uses the original calibrated volume samples for the selected pair.
+Alpha and Beta use the fixed fill percentage and the other angle from the
+selected pair. V-angle surfaces use the original number of levels on a
+common uniform fill grid, fixing the other angle. Alpha-Beta uses fixed
+fill. Press Build plot to compute the grid; then choose the characteristic
+and, for vector or sensor quantities, the component. Mesh level is solved
+directly at each requested volume to solver tolerance (or an exactly
+matching unique calibration sample is reused). No interpolation of sensor
+readings is performed. Surface facets only connect available adjacent
+samples; missing values and infinite limits are excluded from the surface,
+with their status/limit shown in the table. The grid is session-local and
+the existing special trajectory and blind-zone views remain available.
+Plot axes, fixed fill text and component selection are optional saved view
+preferences; the derived grid itself is not persisted.
+The old Angular slice at fill project metric opens the Alpha-Beta view
+with mass center selected; mirror area is a new scalar characteristic.
+Extra space below the axes keeps the labels away from the table controls.
 
 ## Interface development priorities
 

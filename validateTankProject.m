@@ -32,7 +32,12 @@ validateattributes(c.ranges,{'numeric'},{'real','size',[2 3]});
 if any(isinf(c.ranges(:)))||~ischar(c.levelsText)||size(c.levelsText,1)>1
     error('Invalid calibration settings.');
 end
-checkInteger(c.metric,1,14); checkInteger(c.stale,0,1);
+checkInteger(c.metric,1,15); checkInteger(c.stale,0,1);
+if isfield(c,'plotAxes'), checkInteger(c.plotAxes,1,6); end
+if isfield(c,'plotComponent'), checkInteger(c.plotComponent,1,flintmax); end
+if isfield(c,'fixedFillText')&&(~ischar(c.fixedFillText)||size(c.fixedFillText,1)>1)
+    error('Invalid fixed fill text.');
+end
 if isempty(c.result)
     checkInteger(c.pair,1,1); c.result=[]; c.stale=false;
 else
