@@ -4,6 +4,15 @@ mesh=steppedTankMesh;
 assert(abs(mesh.capacity-1.593)<1e-12);
 [c,A,V]=meshGeometry(mesh,[0;0;1],.55);
 assert(abs(V-.819)<1e-12 && abs(A-1.775)<1e-12 && abs(c(3)-.55)<1e-12);
+% Independent horizontal box first moments.
+boxes=[0 1.4 0 .8 0 .9;1.4 2.2 .1 .7 .2 1.2;2.2 2.7 .2 .55 .35 .95];
+for hh=[.01 .2 .35 .55 .9 1.2]
+ depth=max(0,min(hh,boxes(:,6))-boxes(:,5));
+ vol=depth.*(boxes(:,2)-boxes(:,1)).*(boxes(:,4)-boxes(:,3));
+ mid=[(boxes(:,1)+boxes(:,2))/2,(boxes(:,3)+boxes(:,4))/2,boxes(:,5)+depth/2];
+ [g,Vg]=meshMassCenter(mesh,[0;0;1],hh);
+ assert(abs(Vg-sum(vol))<1e-12 && norm(g-mid.'*vol/sum(vol))<1e-12);
+end
 % At a horizontal coplanar floor/ceiling, section is the right limit.
 [~,A,V]=meshGeometry(mesh,[0;0;1],.9);
 assert(abs(A-.655)<1e-12 && abs(V-1.44025)<1e-12);
@@ -12,6 +21,18 @@ assert(abs(A-.655)<1e-12 && abs(V-1.44025)<1e-12);
 [c,A,V]=meshGeometry(hollow,[0;0;1],.5);
 assert(abs(hollow.capacity-.875)<1e-12 && abs(A-.75)<1e-12 && abs(V-.4375)<1e-12);
 assert(norm(c-[.5;.5;.5])<1e-12);
+[g,Vg]=meshMassCenter(hollow,[0;0;1],.5);
+assert(abs(Vg-.4375)<1e-12 && norm(g-[.5;.5;(.5*.25-.0625*.375)/.4375])<1e-12);
+% Cube cut by x+y+z=1 is an exact tetrahedron.
+unit=prepareTankMesh(P,T); n=ones(3,1)/sqrt(3);
+[g,Vg]=meshMassCenter(unit,n,1/sqrt(3));
+assert(abs(Vg-1/6)<1e-12 && norm(g-[.25;.25;.25])<1e-12);
+[g,Vg]=meshMassCenter(unit,[0;0;1],0); assert(Vg==0 && all(isnan(g)));
+[g,Vg]=meshMassCenter(unit,[0;0;1],2); assert(Vg==1 && norm(g-[.5;.5;.5])<1e-12);
+shift=[100 -20 30]; shifted=prepareTankMesh(bsxfun(@plus,P,shift),T);
+[g,Vg]=meshMassCenter(shifted,n,1/sqrt(3)+shift*n);
+assert(abs(Vg-1/6)<1e-12 && norm(g-shift.'-[.25;.25;.25])<1e-12);
+[gFull,VFull]=meshMassCenter(mesh,[0;0;1],2);
 % Any orientation: complementary volumes and identical section moments.
 for a=[-.71 0 .45]
  for b=[-.63 .21 .8]
@@ -19,6 +40,8 @@ for a=[-.71 0 .45]
   d=meshLevel(mesh,n,.37*mesh.capacity); assert(d.converged);
   [c,A,V]=meshGeometry(mesh,n,d.h); [cc,AA,VV]=meshGeometry(mesh,-n,-d.h);
   assert(abs(V+VV-mesh.capacity)<1e-12 && abs(A-AA)<1e-12 && norm(c-cc)<1e-12);
+  [g,vg]=meshMassCenter(mesh,n,d.h); [gg,vgg]=meshMassCenter(mesh,-n,-d.h);
+  assert(norm(vg*g+vgg*gg-VFull*gFull)<1e-12);
   e=1e-5; slope=(meshVolume(mesh,n,d.h+e)-meshVolume(mesh,n,d.h-e))/(2*e);
   assert(abs(slope-A)<1e-7);
  end

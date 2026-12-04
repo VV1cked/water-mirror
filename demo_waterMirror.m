@@ -6,13 +6,17 @@ if nargin<1, mesh=steppedTankMesh; else, mesh=loadSTL(filename); end
 refV=NaN; ref=[];
 f=figure('Name','Water mirror | surface mesh','NumberTitle','off', ...
  'Units','normalized','Position',[.03 .06 .94 .86],'Color',[.96 .96 .96]);
-ax=axes('Parent',f,'Position',[.06 .43 .43 .53]); hold(ax,'on'); grid(ax,'on'); axis(ax,'equal'); view(ax,3);
+ax=axes('Parent',f,'Position',[.06 .50 .43 .46]); hold(ax,'on'); grid(ax,'on'); axis(ax,'equal'); view(ax,3);
 xlabel(ax,'x, m'); ylabel(ax,'y, m'); zlabel(ax,'z, m'); title(ax,'Tank coordinates | free-surface contours');
 wall=patch('Parent',ax,'Vertices',mesh.P,'Faces',mesh.T,'FaceColor',[.65 .67 .7], ...
  'FaceAlpha',.12,'EdgeColor',[.6 .6 .6],'EdgeAlpha',.18);
 lineO=plot3(ax,NaN,NaN,NaN,'b-','LineWidth',2); lineD=plot3(ax,NaN,NaN,NaN,'--','Color',[.85 .3 .05],'LineWidth',1.5);
 cO=plot3(ax,NaN,NaN,NaN,'bo','MarkerFaceColor','b'); cD=plot3(ax,NaN,NaN,NaN,'+','Color',[.85 .3 .05],'MarkerSize',9);
-legend(ax,[lineO,lineD],{'ODE','Direct'},'Location','best');
+gO=plot3(ax,NaN,NaN,NaN,'bd','MarkerFaceColor','b','MarkerSize',8);
+gD=plot3(ax,NaN,NaN,NaN,'s','Color',[.85 .3 .05],'MarkerSize',11,'LineWidth',1.8);
+legend(ax,[lineO,lineD,gO,gD],{'ODE surface','Direct surface','ODE mass center','Direct mass center'},'Location','best');
+massInfo=uicontrol(f,'Style','text','Units','normalized','Position',[.035 .40 .47 .095], ...
+ 'HorizontalAlignment','left','FontName','FixedWidth','FontSize',10,'BackgroundColor',get(f,'Color'));
 p=uipanel(f,'Title','Angles, volume and method','Position',[.025 .025 .48 .37]);
 la=label(p,[.02 .82 .27 .12],''); lb=label(p,[.02 .67 .27 .12],''); lv=label(p,[.02 .52 .27 .12],'');
 a=slider(p,[.30 .83 .67 .10],-45,45,25); b=slider(p,[.30 .68 .67 .10],-45,45,20);
@@ -67,10 +71,26 @@ function update(~,~)
  set(la,'String',sprintf('alpha: %+.2f deg',deg(1))); set(lb,'String',sprintf('beta: %+.2f deg',deg(2)));
  set(lv,'String',sprintf('Fill: %.3f %%',100*target/mesh.capacity)); set(ve,'String',sprintf('%.17g',target));
  set(cap,'String',sprintf('Max %.7g m^3',mesh.capacity));
- clearPlot(lineO,cO); clearPlot(lineD,cD); odeData=[]; directData=[];
+ clearPlot(lineO,cO); clearPlot(lineD,cD); setPoint(gO,nan(3,1)); setPoint(gD,nan(3,1));
+ odeData=[]; directData=[]; go=nan(3,1); gd=nan(3,1); massText='';
+ set(massInfo,'String','');
  msg=sprintf('Mesh: %d triangles | Capacity %.9g m^3\nTarget %.9g m^3 | alpha %+.2f, beta %+.2f\n',size(mesh.T,1),mesh.capacity,target,deg(1),deg(2));
  if target==0||target==mesh.capacity
-  set(summary,'String',[msg 'Empty/full tank: no free surface. No iterations.']); showHistory([],[]); return;
+  set(summary,'String',[msg 'Empty/full tank: no free surface. No iterations.']);
+  if target==0
+   set(massInfo,'String','Mass center: undefined (empty tank).');
+  else
+   hfull=max(mesh.Q*n)+mesh.anchor*n+mesh.scale;
+   [g,Vfull]=meshMassCenter(mesh,n,hfull);
+   if Vfull>0 && all(isfinite(g))
+    if get(mode,'Value')~=3, setPoint(gO,g); end
+    if get(mode,'Value')~=2, setPoint(gD,g); end
+    set(massInfo,'String',sprintf('Full tank mass center, m:\n[%+.6f %+.6f %+.6f]',g));
+   else
+    set(massInfo,'String','Full tank mass center unavailable.');
+   end
+  end
+  showHistory([],[]); return;
  end
  method=get(mode,'Value'); hO=NaN; hD=NaN;
  if method~=3
@@ -82,7 +102,8 @@ function update(~,~)
    opts=odeset('RelTol',1e-9,'AbsTol',1e-10*mesh.scale,'MaxStep',.025);
    sol=waterMirror(@(nn,hh)meshSection(mesh,nn,hh),ref.h,[0;0],ang,opts);
    if ~sol.stats.completed, error('Incomplete integration.'); end
-   hO=sol.hFinal; [cc,A,V,S]=meshGeometry(mesh,n,hO,'both'); drawSurface(lineO,cO,S,cc);
+   hO=sol.hFinal; [cc,A,V,S,go]=meshGeometry(mesh,n,hO,'both'); drawSurface(lineO,cO,S,cc);
+   setPoint(gO,go); massText=[massText sprintf('ODE    G = [%+.6f %+.6f %+.6f] m\n',go)];
    N=sol.stats.acceptedSteps; drift=nan(N+1,1); drift(end)=V-target; dc=1; maxText='not sampled';
    if get(diag,'Value')
     timer=tic;
@@ -101,11 +122,17 @@ function update(~,~)
   try
    d=meshLevel(mesh,n,target); directData=d.history;
    if ~d.converged, error('Root not regular or did not converge.'); end
-   hD=d.h; [cc,~,~,S]=meshGeometry(mesh,n,hD,'section'); drawSurface(lineD,cD,S,cc);
+   hD=d.h; [cc,~,~,S,gd]=meshGeometry(mesh,n,hD,'both'); drawSurface(lineD,cD,S,cc);
+   setPoint(gD,gd); massText=[massText sprintf('Direct G = [%+.6f %+.6f %+.6f] m\n',gd)];
    msg=[msg sprintf('Direct h %.10g | A %.7g | dV %+.3e\n  steps %d | combined calls %d | solve %.4gs\n',hD,d.area,d.volume-target,d.steps,d.calls,d.seconds)];
   catch err, msg=[msg sprintf('DIRECT FAILED: %s\n',err.message)]; end
  end
  if isfinite(hO)&&isfinite(hD), msg=[msg sprintf('ODE - direct: dh = %+.3e m\n',hO-hD)]; end
+ if all(isfinite(go)) && all(isfinite(gd))
+  massText=[massText sprintf('Mass center difference: %.3e m',norm(go-gd))];
+ end
+ if isempty(massText), massText='Mass center unavailable.'; end
+ set(massInfo,'String',massText);
  set(summary,'String',msg); if method==3, set(history,'Value',2); elseif method==2, set(history,'Value',1); end
  showHistory([],[]);
 end
@@ -127,6 +154,9 @@ end
 function out=scientific(x,cols,ncols)
 if isempty(x), out=cell(0,ncols); return; end
 out=num2cell(x); for k=cols, for j=1:size(x,1), out{j,k}=sprintf('%+.3e',x(j,k)); end, end
+end
+function setPoint(p,g)
+set(p,'XData',g(1),'YData',g(2),'ZData',g(3));
 end
 function clearPlot(l,c)
 set(l,'XData',NaN,'YData',NaN,'ZData',NaN); set(c,'XData',NaN,'YData',NaN,'ZData',NaN);
