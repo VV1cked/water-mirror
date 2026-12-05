@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Draw Octave sensors in a camera-linked foreground layer above the tank;
+  draw intersection markers and labels after sensor lines with white
+  backgrounds, and reduce the tank wireframe width to 0.25 points.
+
 - Faster Influence grids: batched exact clipped-wall volume/area integration,
   safeguarded Newton seeded from calibration brackets, and numeric sensor
   batches. Root tolerances, volume plateaus, missing samples and Stop remain

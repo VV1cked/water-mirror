@@ -7,7 +7,7 @@ ax=axes('Parent',fig); hold(ax,'on'); view(ax,3); axis(ax,'equal');
 mesh=steppedTankMesh;
 wall=drawTankWall(ax,mesh);
 if exist('OCTAVE_VERSION','builtin'), assert(strcmp(get(wall,'FaceColor'),'none')); end
-group=hggroup('Parent',ax);
+group=createTankSensorLayer(ax);
 s=prepareTankSensors(mesh,[.5 .4 .1 .5 .4 .8;.6 .4 .1 .6 .4 .8]);
 r=readTankSensors(s,[0;0;1],.5,'plane');
 % Fixed limits prevent auto-scaling from masquerading as a sensor redraw.
@@ -23,6 +23,30 @@ assert(sensorPixels(hidden.cdata)==sensorPixels(empty.cdata));
 drawTankSensors(group,s,[1;2],r,r,true);
 drawnow; restored=getframe(ax);
 assert(sensorPixels(restored.cdata)>sensorPixels(empty.cdata)+30);
+assert(get(wall,'LineWidth')<=.5);
+if exist('OCTAVE_VERSION','builtin')
+    overlay=get(group,'Parent'); assert(overlay~=ax);
+    view(ax,0,0); axis(ax,[0 1 -1 1 0 1]);
+    assert(isequal(get(overlay,'View'),get(ax,'View')));
+    assert(isequal(get(overlay,'XLim'),get(ax,'XLim')));
+    set(wall,'Visible','off'); drawnow; clearFrame=getframe(ax);
+    % A completely opaque wall in front of the sensors must not hide them.
+    patch('Parent',ax,'Vertices',[0 -.5 0;1 -.5 0;1 -.5 1;0 -.5 1], ...
+        'Faces',[1 2 3 4],'FaceColor',[.1 .1 .1],'EdgeColor','none');
+    drawnow; covered=getframe(ax);
+    assert(sensorPixels(covered.cdata)>.8*sensorPixels(clearFrame.cdata));
+    assert(sensorPixels(covered.cdata)>30);
+    view(ax,130,25);
+    assert(isequal(get(overlay,'CameraPosition'),get(ax,'CameraPosition')));
+    assert(isequal(get(overlay,'CameraTarget'),get(ax,'CameraTarget')));
+    set(fig,'Position',[50 50 700 520]); drawnow;
+    assert(isequal(get(overlay,'Position'),get(ax,'Position')));
+end
+labels=findall(group,'Tag','TankSensorLabel');
+assert(numel(labels)==2);
+assert(all(cellfun(@(c)isequal(c,[1 1 1]),get(labels,'BackgroundColor'))));
+objects=allchild(group);
+assert(all(strcmp(get(objects(1:2),'Type'),'text')));
 disp('Tank sensor rendered visibility tests passed.');
 end
 

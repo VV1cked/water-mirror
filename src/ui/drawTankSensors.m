@@ -10,20 +10,32 @@ function drawTankSensors(sensorGroup,sensors,sensorIDs,ro,rd,visible,selected,on
  for j=1:numel(sensors)
   s=sensors(j); if ~s.valid, continue; end
   p0=s.p0; p1=s.p1; p=[p0 p1];
-  color=[.25 .25 .25]; width=1.2;
-  if isequal(j,selected), color=[.55 .15 .7]; width=5.5; end
+  color=[.25 .25 .25]; width=1;
+  if isequal(j,selected), color=[.55 .15 .7]; width=4.2; end
   base=line('Parent',sensorGroup,'XData',p(1,:),'YData',p(2,:),'ZData',p(3,:), ...
    'Color',color,'LineWidth',width,'Marker','none','HandleVisibility','off');
   attachSelection(base,sensorIDs(j),onSelect);
-  mid=(p0+p1)/2;
+  drawWetLength(sensorGroup,s,ro(j),[0 .35 .85],'-',3,sensorIDs(j),onSelect);
+  drawWetLength(sensorGroup,s,rd(j),[.9 .35 .05],'--',1.5,sensorIDs(j),onSelect);
+ end
+ % Draw intersections after all sensor lines, then labels last. White
+ % marker faces and label backgrounds keep the tank grid out of the glyphs.
+ for j=1:numel(sensors)
+  if ~sensors(j).valid, continue; end
+  drawIntersection(sensorGroup,ro(j),[0 .35 .85],'o',9,sensorIDs(j),onSelect);
+  drawIntersection(sensorGroup,rd(j),[.9 .35 .05],'s',6,sensorIDs(j),onSelect);
+ end
+ for j=1:numel(sensors)
+  s=sensors(j); if ~s.valid, continue; end
+  color=[.25 .25 .25]; if isequal(j,selected), color=[.55 .15 .7]; end
+  mid=(s.p0+s.p1)/2;
   label=text('Parent',sensorGroup,'Position',mid.','String',sprintf(' S%d',sensorIDs(j)), ...
-   'Color',color,'FontWeight','bold','HandleVisibility','off');
+   'Color',color,'FontWeight','bold','BackgroundColor','w','Margin',1, ...
+   'HandleVisibility','off','Tag','TankSensorLabel');
   attachSelection(label,sensorIDs(j),onSelect);
-  drawReading(sensorGroup,s,ro(j),[0 .35 .85],'-','o',4,sensorIDs(j),onSelect);
-  drawReading(sensorGroup,s,rd(j),[.9 .35 .05],'--','s',2,sensorIDs(j),onSelect);
  end
 end
-function drawReading(parent,s,r,color,style,marker,width,id,onSelect)
+function drawWetLength(parent,s,r,color,style,width,id,onSelect)
 if r.wetLength>0 && all(isfinite(r.wetInterval))
  p0=s.p0; p1=s.p1; t=r.wetInterval;
  p=p0*(1-t)+p1*t;
@@ -31,10 +43,12 @@ if r.wetLength>0 && all(isfinite(r.wetInterval))
   'Color',color,'LineStyle',style,'LineWidth',width,'HandleVisibility','off');
  attachSelection(obj,id,onSelect);
 end
+end
+function drawIntersection(parent,r,color,marker,markerSize,id,onSelect)
 if all(isfinite(r.point))
  obj=line('Parent',parent,'XData',r.point(1),'YData',r.point(2),'ZData',r.point(3), ...
-  'Color',color,'Marker',marker,'MarkerSize',7,'LineWidth',1.4, ...
-  'LineStyle','none','HandleVisibility','off');
+  'Color',color,'Marker',marker,'MarkerSize',markerSize,'MarkerFaceColor','w','LineWidth',1, ...
+  'LineStyle','none','HandleVisibility','off','Tag','TankSensorIntersection');
  attachSelection(obj,id,onSelect);
 end
 end

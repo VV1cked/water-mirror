@@ -69,7 +69,7 @@ tab=uitable(solverPage,'Units','normalized','Position',[.40 .03 .57 .35],'RowNam
 sensorXYZ=zeros(0,6); sensorIDs=zeros(0,1); nextID=1; selectedSensor=[];
 sensors=prepareTankSensors(mesh,sensorXYZ);
 sensorN=[0;0;1]; sensorH=[NaN NaN]; sensorState={'unavailable','unavailable'};
-sensorGroup=hggroup('Parent',ax,'Tag','TankSensorGraphics');
+sensorGroup=createTankSensorLayer(ax);
 % A translucent tank wall and the calculation overlays must not intercept
 % sensor clicks. Camera interaction remains available on the axes.
 for entry={wall,lineO,lineD,cO,cD,gO,gD}

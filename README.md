@@ -143,6 +143,10 @@ Octave may warn that legend location `best` falls back to `northeast`.
 Octave displays the cavity as a light wireframe: filled transparent faces can
 occlude interior sensors in its OpenGL renderer. MATLAB retains the translucent
 surface. Font rendering depends on the Qt/OpenGL environment.
+In Octave, sensors use a separate foreground axes synchronized with the model's
+camera, limits and viewport. Intersection markers and sensor labels draw above
+the tank wireframe, with white backgrounds for legibility. The wireframe uses
+0.25-point lines; sensor coordinates and saved numerical data remain unchanged.
 
 ### Performance
 
@@ -681,10 +685,11 @@ from their stored completed normals when opened in the GUI.
 
 The current suite contains 26 tests: 22 numerical and four graphics tests.
 All 22 numerical tests passed in GNU Octave 11.3.0 on Windows on 2026-12-05,
-including the calibration and Influence performance changes. The three GUI
-graphics tests last passed with Qt on 2026-12-04. The sensor rendered-visibility
-and graphics lifecycle tests also passed with FLTK/OpenGL after the wireframe
-fix. The full Qt suite has not been rerun after the rendering/numerical changes.
+including the calibration and Influence performance changes. All four graphics
+tests passed with Qt on 2026-12-05 after adding the sensor foreground layer.
+Rendered visibility was checked against an opaque occluding wall, camera
+rotation and viewport resizing. Sensor visibility and lifecycle tests also
+passed with FLTK/OpenGL. These numerical and graphics checks were separate runs.
 The CLI numerical launcher and Qt-required application diagnostic were checked.
 MATLAB has not been rerun for these compatibility changes.
 The numerical regression includes 42 angle/fill cases: maximum volume error

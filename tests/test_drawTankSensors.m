@@ -31,7 +31,7 @@ end
 drawTankSensors(group,s,ids,ro,rd,true,2);
 objects=allchild(group); assert(numel(objects)==12);
 lines=objects(strcmp(get(objects,'Type'),'line'));
-assert(sum(cell2mat(get(lines,'LineWidth'))==5.5)==1);
+assert(sum(cell2mat(get(lines,'LineWidth'))==4.2)==1);
 % Every sensor primitive dispatches its stable sensor ID (not row index).
 clicked=[]; drawTankSensors(group,s,[10;30],ro,rd,true,[],@recordClick);
 objects=allchild(group);

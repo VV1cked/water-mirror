@@ -44,6 +44,11 @@ end
 tankWorkspaceTab(tabs,model);
 selector=findall(f,'Tag','SensorSelector'); table=findall(f,'Tag','SensorCoordinates');
 group=findall(f,'Tag','TankSensorGraphics');
+if exist('OCTAVE_VERSION','builtin')
+    overlay=findall(f,'Tag','TankSensorOverlay');
+    assert(numel(overlay)==1&&get(group,'Parent')==overlay);
+    assert(get(overlay,'Parent')==workspace&&get(f,'CurrentAxes')~=overlay);
+end
 before=get(table,'Data'); titleBefore=get(f,'Name');
 assert(size(before,1)>0);
 set(selector,'Value',2); cb=get(selector,'Callback'); cb(selector,[]);
