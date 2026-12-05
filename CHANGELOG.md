@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Remove the redundant `demo_waterMirror` compatibility launcher; launch the
+  application with `run_water_mirror`.
+
 - Keep complete table values and elide them at paint time in Octave Qt;
   resizing columns reveals more digits/text without refreshing Data. Disable
   wrapping and retain full selected-cell values in tooltips.

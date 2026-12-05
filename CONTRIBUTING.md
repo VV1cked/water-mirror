@@ -9,8 +9,10 @@ and no special commit message format. A short explanation of a change is
 appreciated. Tests are welcome, especially for numerical changes, but their
 absence is not an automatic reason to reject a contribution.
 
-Keep implementation files in the relevant `src/` subsystem and regression
-tests in `tests/`. Run `run_water_mirror_tests` from MATLAB or GNU Octave 11.3.0
+Keep implementation files in the relevant `src/` subsystem, demonstration code
+and configuration in `examples/`, and regression tests in `tests/`. The root
+contains documentation/metadata and small entry points; launchers should
+delegate to those directories. Run `run_water_mirror_tests` from MATLAB or GNU Octave 11.3.0
 with Qt (or `run_water_mirror_tests(false)` without graphics). Independent Python
 validation is in `tools/validation/`.
 

@@ -42,9 +42,7 @@ application with `run_water_mirror.m`. It registers the source directories
 for the current MATLAB session without changing the working directory or
 saving the MATLAB path. For direct use of numerical functions or previously
 exported function handles in a fresh session, run `setup_water_mirror` first.
-The old
-`demo_waterMirror` name remains a compatibility wrapper; the analytic
-`demo_waterMirror_boxes` example is unchanged. Its independent analytic
+The `demo_waterMirror_boxes` example uses an independent analytic
 footprint method requires a positive vertical normal component; its narrow
 angle sliders are intentional and are not a limit of the mesh application.
 
@@ -188,7 +186,13 @@ measures the numerical calculation; Qt drawing/table rendering costs are separat
 run_water_mirror.m          Application launcher
 setup_water_mirror.m        Session-local MATLAB path setup
 run_water_mirror_tests.m    Standalone regression test runner
-demo_waterMirror.m          Compatibility launcher
+run_sensor_response_example.m  Workspace example launcher (script)
+README.md                   Usage, numerical model and verification
+CHANGELOG.md                Change history
+CONTRIBUTING.md             Contribution guidelines
+LICENSE                     Apache-2.0 license
+CITATION.cff                Citation metadata
+.gitignore                  Local project/export and build artifact exclusions
 src/
   geometry/                 Mesh geometry, hydrostatic solvers and built-in tank
   attitude/                 Roll/pitch frames and inertia directions
@@ -196,8 +200,9 @@ src/
   calibration/              Calibration, inverse, sensitivity and plot data
   io/                       STL, project persistence and data/Workspace exports
   ui/                       MATLAB/Octave application, controls and display helpers
+    native/                 Qt table adapter source (compiled cache lives outside repo)
 tests/                      MATLAB/Octave numerical and graphics regressions
-examples/                   Analytic demo, STL example and its generator
+examples/                   Analytic demo, Workspace example scripts, STL and generator
 tools/validation/           Independent Python numerical validation
 ```
 
@@ -642,6 +647,32 @@ solution); an optional second output identifies attained bounds.
 S = sensorResponse(0.5, 0, 0, -1);
 [V, included] = calibrationCurve(50, 0, 0, -1);
 ```
+
+For a complete response-curve example, export **Sensor response / Level, % / All**
+as **Full domain / Function**, keeping the name `sensorResponse`, then run:
+
+```matlab
+run_sensor_response_example
+```
+
+Edit the volume range and inertia direction in `examples/example_sensorResponse.m`
+for your calibration. The script opens the graph and stores results in
+`sensorResponseExample` (`volume_m3`, `individual_pct`, `total_pct`). It keeps
+the exported function unchanged. To call the example with your own inputs:
+
+```matlab
+setup_water_mirror
+V = linspace(0, 0.5, 51); % m^3; choose a range within your tank capacity
+S = demo_sensorResponse(sensorResponse, V, [0 0 -1]);
+individual_pct = S(:,1:end-1);
+total_pct = S(:,end);
+```
+
+The example in `examples/demo_sensorResponse.m` evaluates scalar volumes in a
+loop and plots individual sensors plus Total. The unit inertia direction must
+be within the exported calibration domain. Optional fourth-argument sensor IDs
+label the plot in calibration order. Total is weighted by sensor lengths and
+can differ from the arithmetic mean of individual percentages.
 
 Exact geometry is the default evaluation method: it evaluates the immutable
 calibration snapshot for any unit direction within the calibrated bounds
