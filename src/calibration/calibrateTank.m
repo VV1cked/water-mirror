@@ -48,19 +48,18 @@ for ia=1:numel(alphaDeg)
     extra=min(hi,max(lo,ends(:)));
     hh=unique([linspace(lo,hi,nLevels).';extra]);
     count=numel(hh); vol=nan(count,1); area=nan(count,1);
-    wet=nan(count,ns); frac=wet; G=nan(count,3);
+    [wet,frac]=calibrationSensorReadings(sensors,n,hh); G=nan(count,3);
     for j=1:count
         if ~progress(result.completedPairs+(j-1)/count,total)
             result.cancelled=true; result.seconds=toc(timer); return;
         end
         h=hh(j);
         if j==1
-            V=0; A=0; state='empty'; g=nan(3,1);
+            V=0; A=0; g=nan(3,1);
         elseif j==count
-            V=mesh.capacity; A=0; state='full'; g=fullCenter;
+            V=mesh.capacity; A=0; g=fullCenter;
         else
-            [~,A,V,~,g]=meshGeometry(mesh,n,h,'both');
-            state='plane';
+            [~,A,V,~,g]=meshGeometry(mesh,n,h,'moments');
             if ~isfinite(V)||~isfinite(A)
                 error('calibrateTank:Geometry','Nonfinite geometry at alpha=%g beta=%g h=%g.',alphaDeg(ia),betaDeg(ib),h);
             end
@@ -82,8 +81,6 @@ for ia=1:numel(alphaDeg)
         end
         G(j,:)=g(:).';
         vol(j)=V; area(j)=A;
-        r=readTankSensors(sensors,n,h,state);
-        wet(j,:)=[r.wetLength]; frac(j,:)=[r.wetFraction];
         if any(~isfinite(wet(j,:)))||any(~isfinite(frac(j,:)))
             error('calibrateTank:Reading','Invalid sensor reading at alpha=%g beta=%g h=%g.',alphaDeg(ia),betaDeg(ib),h);
         end

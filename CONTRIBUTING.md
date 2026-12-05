@@ -10,8 +10,8 @@ appreciated. Tests are welcome, especially for numerical changes, but their
 absence is not an automatic reason to reject a contribution.
 
 Keep implementation files in the relevant `src/` subsystem and regression
-tests in `tests/`. Run `run_water_mirror_tests` from MATLAB (or
-`run_water_mirror_tests(false)` without graphics). Independent Python
+tests in `tests/`. Run `run_water_mirror_tests` from MATLAB or GNU Octave 11.3.0
+with Qt (or `run_water_mirror_tests(false)` without graphics). Independent Python
 validation is in `tools/validation/`.
 
 Please contribute only material you are entitled to share, without confidential

@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- Faster Influence grids: batched exact clipped-wall volume/area integration,
+  safeguarded Newton seeded from calibration brackets, and numeric sensor
+  batches. Root tolerances, volume plateaus, missing samples and Stop remain
+  supported; working arrays and cancellation checks are bounded by chunks.
+- Independent response/geometry equivalence tests on nonconvex, hollow and
+  translated meshes, with cancellation and partial-calibration coverage.
+
+- Faster calibration in MATLAB/Octave: batch numeric sensor readings, vectorize
+  one-sided sensitivities, and omit unused section centroids/contours. Sample
+  grids, contact tolerances, stored fields and cancellation boundaries remain.
+- Calibration equivalence and cancellation regressions, including parallel
+  sensors, endpoint contact and translated coordinates.
+
+- Visible interior sensors in Octave: render the tank as a light wireframe
+  instead of a closed translucent patch; add a rendered-pixel regression.
+
+- GNU Octave 11.3.0 support: Qt application controls, workspace selection via
+  panels, and numerical use from octave-cli without additional packages.
+- Named-column struct exports on Octave, with native MATLAB tables retained.
+- Portable test failure reports, explicit MATLAB v7 calibration exports and
+  regression checks for the compatibility helpers.
+- Empty plot cleanup and a fixed model color key to avoid Octave 3D legend
+  layout callbacks after window deletion.
+- Octave launch instructions and documented differences from MATLAB.
+
 ## 0.1.0 — initial release (prepared)
 
 - Hydrostatic free-surface computation on triangulated tank boundaries, without

@@ -15,12 +15,16 @@ H=hh-shift;
 tolH=32*eps(max([mesh.scale;abs(hh(:));abs(shift)]));
 at=128*eps(mesh.scale^2);
 Kleft=nan(count,ns); Kright=Kleft;
-ends=zeros(ns,2); lens=zeros(1,ns);
+ends=zeros(ns,2); lens=zeros(1,ns); coordinateScale=zeros(1,ns);
 for k=1:ns
     ends(k,:)=[n.'*(sensors(k).p0-mesh.anchor.'), ...
         n.'*(sensors(k).p1-mesh.anchor.')];
     lens(k)=sensors(k).length;
+    coordinateScale(k)=max(abs([sensors(k).p0;sensors(k).p1]));
 end
+low=min(ends,[],2).'; high=max(ends,[],2).'; delta=high-low;
+% These depend on the sampled plane and sensor, not on the volume side.
+contact=16*eps(bsxfun(@max,abs(hh(:)),coordinateScale));
 % Cache section activity for geometric intervals, evaluated only on demand
 % if a local section has zero area. A nonzero quadratic section cannot
 % vanish at its midpoint for a valid open polyhedral cavity interval.
@@ -78,43 +82,24 @@ for j=1:count
                 error('calibrationSensitivityLimits:Branch','No varying volume branch at h=%.17g, side=%d.',hh(j),side);
             end
         end
+        % Apply the same one-sided sensor law to all sensors together.
+        t=contact(j,:); e=repmat(edge,1,ns);
+        snap=abs(e-low)<=t; e(snap)=low(snap);
+        snap=abs(e-high)<=t; e(snap)=high(snap);
+        parallel=delta<=t; regular=~parallel;
+        lim=zeros(1,ns); slope=lim;
+        lim(regular)=lens(regular).*max(0,min(1,(e(regular)-low(regular))./delta(regular)));
+        filled=parallel & (e>high | (e>=low & e<=high & side>0));
+        lim(filled)=lens(filled);
+        moving=regular & ((e>low & e<high)|(e==low & side>0)|(e==high & side<0));
+        slope(moving)=lens(moving)./delta(moving);
+        jump=lim-wet(j,:);
+        jumpTol=64*eps(lens);
+        jumpTol(regular)=jumpTol(regular)+lens(regular).*t(regular)./delta(regular);
         out=zeros(1,ns);
-        for k=1:ns
-            low=min(ends(k,:)); high=max(ends(k,:));
-            delta=high-low; L=lens(k);
-            % Mirror readout treats roundoff-sized endpoint distances as
-            % contact. Use the same convention when identifying events.
-            t=16*eps(max(abs([sensors(k).p0;sensors(k).p1;hh(j)])));
-            e=edge;
-            if abs(e-low)<=t, e=low; end
-            if abs(e-high)<=t, e=high; end
-            if delta<=t
-                % Parallel sensor: step, not an ordinary slope.
-                if e<low, lim=0;
-                elseif e>high, lim=L;
-                elseif side<0, lim=0;
-                else, lim=L; end
-                slope=0;
-            else
-                lim=L*max(0,min(1,(e-low)/delta));
-                moving=(e>low&&e<high)||(e==low&&side>0)||(e==high&&side<0);
-                if moving, slope=L/delta; else, slope=0; end
-            end
-            jump=lim-wet(j,k);
-            % The readout may snap a nonparallel endpoint by up to t.
-            % Do not mistake roundoff for a physical discontinuity.
-            jumpTol=64*eps(L);
-            if delta>t, jumpTol=jumpTol+L*t/delta; end
-            if abs(jump)>jumpTol
-                out(k)=sign(jump)*side*Inf;
-            elseif slope==0
-                out(k)=0;
-            elseif A==0
-                out(k)=Inf;
-            else
-                out(k)=slope/A;
-            end
-        end
+        if A==0, out(moving)=Inf; else, out(moving)=slope(moving)/A; end
+        discontinuity=abs(jump)>jumpTol;
+        out(discontinuity)=sign(jump(discontinuity))*side*Inf;
         if side<0, Kleft(j,:)=out; else, Kright(j,:)=out; end
     end
 end

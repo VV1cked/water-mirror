@@ -1,15 +1,18 @@
 function [c,A,V,segments,g] = meshGeometry(mesh,n,h,mode)
 % Plane n'*r=h, wet side <=h. Unit n required.
-% mode: 'section', 'volume', 'both'. Segment output optional (global XYZ).
+% mode: 'section', 'volume', 'both', 'moments'. Segment output is global XYZ.
+% 'moments' computes A,V,g for calibration; c stays NaN and segments empty.
 % Fifth output g: volume centroid (mass center at uniform density), global XYZ.
-% Computed only when requested in 'volume' or 'both' mode.
+% Computed only when requested in 'volume', 'both' or 'moments' mode.
 % No contour assembly, no volume mesh, no cap triangulation.
 if nargin<4, mode='both'; end
 n=n(:); validateattributes(n,{'numeric'},{'real','finite','numel',3});
 validateattributes(h,{'numeric'},{'real','finite','scalar'});
 if abs(norm(n)-1)>1e-12, error('Normal must have unit length.'); end
-wantS=strcmp(mode,'section')||strcmp(mode,'both');
-wantV=strcmp(mode,'volume')||strcmp(mode,'both');
+wantS=strcmp(mode,'section')||strcmp(mode,'both')||strcmp(mode,'moments');
+wantV=strcmp(mode,'volume')||strcmp(mode,'both')||strcmp(mode,'moments');
+wantSegments=nargout>=4 && ~strcmp(mode,'moments');
+wantCentroid=~strcmp(mode,'moments');
 if ~wantS && ~wantV, error('Unknown geometry mode.'); end
 T=mesh.T; Q=mesh.Q; hl=h-mesh.anchor*n;
 s=Q*n-hl; D=reshape(s(T(:)),size(T)); dry=D>0; nd=sum(dry,2);
@@ -60,9 +63,14 @@ for j=1:3
         end
         if wantS
             a=bsxfun(@minus,p,o); b=bsxfun(@minus,q,o);
-            w=cross(a,b,2)*n;
-            W=W+sum(w); M=M+sum(bsxfun(@times,a+b,w),1);
-            if nargout>=4
+            % Explicit scalar triple product avoids cross's shape checks in
+            % this hot loop; a and b are always N-by-3 coordinate arrays.
+            w=(a(:,2).*b(:,3)-a(:,3).*b(:,2))*n(1) ...
+             +(a(:,3).*b(:,1)-a(:,1).*b(:,3))*n(2) ...
+             +(a(:,1).*b(:,2)-a(:,2).*b(:,1))*n(3);
+            W=W+sum(w);
+            if wantCentroid, M=M+sum(bsxfun(@times,a+b,w),1); end
+            if wantSegments
                 segments=[segments;bsxfun(@plus,p,mesh.anchor), ...
                     bsxfun(@plus,q,mesh.anchor)]; %#ok<AGROW>
             end
@@ -71,7 +79,7 @@ for j=1:3
 end
 if wantS
     A=W/2;
-    if A>0, c=(mesh.anchor+o+M/(6*A)).'; end
+    if A>0 && wantCentroid, c=(mesh.anchor+o+M/(6*A)).'; end
 end
 if wantV
     % Exact limits avoid cancellation outside the cavity.

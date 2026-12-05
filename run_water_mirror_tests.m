@@ -6,9 +6,10 @@ if ~(isscalar(includeGraphics)&&(islogical(includeGraphics)||isnumeric(includeGr
     error('run_water_mirror_tests:Graphics','includeGraphics must be true or false.');
 end
 root=setup_water_mirror(true);
+if includeGraphics, tankGraphicsToolkit(); end
 files=dir(fullfile(root,'tests','test_*.m'));
 names=sort({files.name});
-graphics={'test_calibrationPlotPanel.m','test_drawTankSensors.m','test_waterMirrorWorkspace.m'};
+graphics={'test_calibrationPlotPanel.m','test_drawTankSensors.m','test_tankSensorRendering.m','test_waterMirrorWorkspace.m'};
 if ~includeGraphics, names=names(~ismember(names,graphics)); end
 report=repmat(struct('name','','passed',false,'seconds',0,'message',''),numel(names),1);
 for k=1:numel(names)
@@ -22,7 +23,10 @@ for k=1:numel(names)
         feval(name);
         report(k).passed=true;
     catch err
-        report(k).message=getReport(err,'extended','hyperlinks','off');
+        report(k).message=sprintf('%s: %s',err.identifier,err.message);
+        for j=1:numel(err.stack)
+            report(k).message=sprintf('%s\n  %s:%d',report(k).message,err.stack(j).name,err.stack(j).line);
+        end
     end
     report(k).seconds=toc(timer);
     if report(k).passed, state='PASS'; else, state='FAIL'; end

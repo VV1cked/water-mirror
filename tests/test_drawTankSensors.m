@@ -1,6 +1,6 @@
 function test_drawTankSensors
 % Invisible-figure regression for hidden graphic handle accumulation.
-% Requires MATLAB graphics, but no interactive window.
+% Requires MATLAB graphics or Octave Qt, but no interactive window.
 root=get(0,'ShowHiddenHandles');
 rootCleanup=onCleanup(@()set(0,'ShowHiddenHandles',root)); %#ok<NASGU>
 set(0,'ShowHiddenHandles','off');

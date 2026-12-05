@@ -12,11 +12,18 @@ diag=findall(f,'Tag','DiagnosticsPage');
 workspace=findall(f,'Tag','SharedModelWorkspace');
 ax=findall(f,'Tag','TankAxes');
 assert(numel(ax)==1 && get(workspace,'Parent')==model);
-assert(numel(get(tabs,'Children'))==3 && isempty(findall(f,'Tag','SensorsPage')));
+assert(numel(findall(tabs,'-regexp','Tag','^(ModelPage|CalibrationPage|DiagnosticsPage)$'))==3 && isempty(findall(f,'Tag','SensorsPage')));
 plotModes=findall(f,'Tag','CalibrationPlotAxes'); plotArea=findall(f,'Tag','CalibrationAxes');
 assert(numel(get(plotModes,'String'))==10);
 pos=get(plotArea,'Position'); assert(pos(2)>=.49);
-assert(get(tabs,'SelectedTab')==model);
+assert(tankWorkspaceTab(tabs)==model);
+if exist('OCTAVE_VERSION','builtin')
+    selector=findall(tabs,'Tag','WaterMirrorWorkspaceSelector');
+    set(selector,'Value',2); cb=get(selector,'Callback'); cb(selector,[]);
+    assert(tankWorkspaceTab(tabs)==cal);
+    assert(strcmp(get(cal,'Visible'),'on')&&strcmp(get(model,'Visible'),'off'));
+    tankWorkspaceTab(tabs,model);
+end
 roll=findall(f,'Tag','RollAngle'); pitch=findall(f,'Tag','PitchAngle');
 assert(get(roll,'Min')==-180&&get(roll,'Max')==180);
 assert(get(pitch,'Min')==-180&&get(pitch,'Max')==180);
@@ -24,17 +31,17 @@ assert(~isempty(strfind(get(findall(f,'Tag','AttitudeAxesMenu'),'Label'),'+X, +Y
 coords=findall(f,'Tag','SensorCoordinates');
 readings=findall(f,'Tag','SensorReadings');
 assert(numel(coords)==1 && numel(readings)==1);
-assert(ancestor(coords,'uitab')==model && ancestor(readings,'uitab')==model);
+assert(get(get(coords,'Parent'),'Parent')==model && get(get(readings,'Parent'),'Parent')==model);
 assert(isequal(get(workspace,'Position'),[.01 .02 .44 .96]));
 for j=1:3
     for target=[cal diag model]
-        set(tabs,'SelectedTab',target);
+        tankWorkspaceTab(tabs,target);
         assert(numel(findall(f,'Tag','TankAxes'))==1);
         assert(get(ax,'Parent')==workspace && get(workspace,'Parent')==model);
     end
 end
 % Synchronize table and explicit selection list without changing project data.
-set(tabs,'SelectedTab',model);
+tankWorkspaceTab(tabs,model);
 selector=findall(f,'Tag','SensorSelector'); table=findall(f,'Tag','SensorCoordinates');
 group=findall(f,'Tag','TankSensorGraphics');
 before=get(table,'Data'); titleBefore=get(f,'Name');
@@ -76,8 +83,8 @@ for code=[2 4]
     loaded=run_water_mirror(name);
     loadedCleanup=onCleanup(@()delete(loaded));
     loadedTabs=findall(loaded,'Tag','WaterMirrorWorkspace');
-    assert(get(loadedTabs,'SelectedTab')==findall(loaded,'Tag','ModelPage'));
-    assert(numel(get(loadedTabs,'Children'))==3);
+    assert(tankWorkspaceTab(loadedTabs)==findall(loaded,'Tag','ModelPage'));
+    assert(numel(findall(loadedTabs,'-regexp','Tag','^(ModelPage|CalibrationPage|DiagnosticsPage)$'))==3);
     assert(get(findall(loaded,'Tag','RollAngle'),'Value')==240);
     assert(get(findall(loaded,'Tag','PitchAngle'),'Value')==-135);
     assert(~isempty(strfind(get(findall(loaded,'Tag','AttitudeAxesMenu'),'Label'),'-Y, +Z')));

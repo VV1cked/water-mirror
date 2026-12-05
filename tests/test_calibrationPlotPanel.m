@@ -1,7 +1,7 @@
 function test_calibrationPlotPanel
 % Exercise the direction-based controls, all ten modes and reference frames.
 fig=figure('Visible','off'); cleanup=onCleanup(@()delete(fig)); %#ok<NASGU>
-tabs=uitabgroup('Parent',fig); page=uitab('Parent',tabs);
+[~,pages]=tankWorkspacePages(fig,{'Calibration'},{'CalibrationPage'}); page=pages(1);
 P=[0 0 0;1 0 0;1 1 0;0 1 0;0 0 1;1 0 1;1 1 1;0 1 1];
 F=[1 4 3 2;5 6 7 8;1 2 6 5;2 3 7 6;3 4 8 7;4 1 5 8];
 mesh=prepareTankMesh(P,[F(:,[1 2 3]);F(:,[1 3 4])]);
@@ -55,13 +55,13 @@ assert(isequaln(before.result.curves(1).wetLength,after.result.curves(1).wetLeng
 assert(isequal(after.result.attitudeAxes,axes));
 set(metric,'Value',1); cb=get(metric,'Callback'); cb(metric,[]);
 T=io.workspace('Full domain','Table','Exact');
-assert(istable(T)&&height(T)==r.sampleCount);
+assert((isstruct(T)||istable(T))&&numel(T.V_m3)==r.sampleCount);
 f=io.workspace('Full domain','Function','Exact');
 y=f(.5,0,0,-1); assert(numel(y)==3&&max(abs(y-50))<1e-8);
 set(metric,'Value',17); cb=get(metric,'Callback'); cb(metric,[]);
 f=io.workspace('Full domain','Function','Exact'); bounds=f(50,0,0,-1);
 assert(max(abs(bounds-.5))<1e-8);
-assert(istable(io.workspace('Full domain','Table','Exact')));
+T=io.workspace('Full domain','Table','Exact'); assert(isstruct(T)||istable(T));
 disp('Direction calibration plot panel smoke test passed.');
 function [m,x,i]=snapshot
  m=mesh; x=xyz; i=ids;

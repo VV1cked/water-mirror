@@ -153,35 +153,35 @@ function T=makeTable()
         A=q.response(:,:,j);
         if metric==19
             [lo,hi]=tankInfluenceBounds(A);
-            T=table(q.volume,lo,hi,sum(isfinite(A),2),'VariableNames',{'V_m3','Min_pct','Max_pct','ValidDirections'});
+            T=tankDataTable(q.volume,lo,hi,sum(isfinite(A),2),'VariableNames',{'V_m3','Min_pct','Max_pct','ValidDirections'});
         else
             if metric==20, A=bsxfun(@minus,A,A(:,q.nominal)); end
             [vv,kk]=ndgrid(q.volume,1:size(D,1));
             M=[vv(:),D(kk(:),:),A(:)];
             label='Response_pct'; if metric==20, label='Deviation_pp'; end
-            T=array2table(M,'VariableNames',{'V_m3','Ix','Iy','Iz',label});
+            T=tankArrayTable(M,'VariableNames',{'V_m3','Ix','Iy','Iz',label});
         end
         return;
     end
     if metric==17
-        T=table(); ix=options.pair; if isFull, ix=1:result.completedPairs; end
+        T=[]; ix=options.pair; if isFull, ix=1:result.completedPairs; end
         for k=ix
             c=result.curves(k);
             t=tankSumSegments(tankSumCalibration(mesh,sensors,c.n,c.h));
-            d=repmat(D(k,:),height(t),1);
-            t=[array2table(d,'VariableNames',{'Ix','Iy','Iz'}),t];
-            if isempty(T), T=t; else, T=[T;t]; end %#ok<AGROW>
+            d=repmat(D(k,:),numel(t.SignalStart_pct),1);
+            t=tankJoinTables(tankArrayTable(d,'VariableNames',{'Ix','Iy','Iz'}),t,2);
+            if isempty(T), T=t; else, T=tankJoinTables(T,t,1); end %#ok<AGROW>
         end
         return;
     end
     if any(metric==[10 11])
-        T=table(); ix=options.pair; if isFull||metric==11, ix=1:result.completedPairs; end
+        T=[]; ix=options.pair; if isFull||metric==11, ix=1:result.completedPairs; end
         cc=tankCalibrationCoverage(result);
         for k=ix
             if metric==10, A=cc(k).intervals; labels={'Vstart_m3','Vend_m3','Responsive'};
             else, A=[cc(k).blindPercent cc(k).blindVolume cc(k).largestBlindVolume]; labels={'Blind_pct','Blind_m3','LargestBlind_m3'}; end
-            t=array2table([repmat(D(k,:),size(A,1),1),A],'VariableNames',[{'Ix','Iy','Iz'},labels]);
-            if isempty(T), T=t; else, T=[T;t]; end %#ok<AGROW>
+            t=tankArrayTable([repmat(D(k,:),size(A,1),1),A],'VariableNames',[{'Ix','Iy','Iz'},labels]);
+            if isempty(T), T=t; else, T=tankJoinTables(T,t,1); end %#ok<AGROW>
         end
         return;
     end
@@ -192,21 +192,22 @@ function T=makeTable()
         T=rows(q,q.volume(:),q.inertia,q.alpha,q.beta,q.status,code);
         return;
     end
-    T=table(); ix=options.pair; if isFull, ix=1:result.completedPairs; end
+    T=[]; ix=options.pair; if isFull, ix=1:result.completedPairs; end
     for k=ix
         c=result.curves(k); q=c; q.valid=true(size(c.volume)); q.fullCenter=fullCenter;
         t=rows(q,c.volume,repmat(D(k,:),numel(c.volume),1), ...
             repmat(c.alphaDeg,numel(c.volume),1),repmat(c.betaDeg,numel(c.volume),1), ...
             repmat({'OK'},numel(c.volume),1),code);
-        if isempty(T), T=t; else, T=[T;t]; end %#ok<AGROW>
+        if isempty(T), T=t; else, T=tankJoinTables(T,t,1); end %#ok<AGROW>
     end
 end
 function T=rows(q,V,I,a,b,status,code)
     [z,names,label]=tankCalibrationPlotValues(q,code,result.sensorIDs,1,L);
     if component>0, z=z(:,component); names=names(component); end
     names=matlab.lang.makeUniqueStrings(matlab.lang.makeValidName(cellfun(@(s)[s '_' label],names,'UniformOutput',false)));
-    T=array2table([V,100*V/mesh.capacity,I,a(:),b(:),z], ...
+    T=tankArrayTable([V,100*V/mesh.capacity,I,a(:),b(:),z], ...
         'VariableNames',[{'V_m3','Fill_pct','Ix','Iy','Iz','Roll_deg','Pitch_deg'},names(:).']);
     T.Status=status(:);
+    if isstruct(T), T.Properties.VariableNames{end+1}='Status'; end
 end
 end

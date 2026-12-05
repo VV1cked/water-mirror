@@ -3,6 +3,7 @@ function f = waterMirrorApp(filename)
 % run_water_mirror                 built-in stepped tank
 % run_water_mirror('tank.stl')     STL coordinates must be in metres
 % run_water_mirror('project.mat')  restore saved project
+tankGraphicsToolkit();
 startup=[]; projectPath=''; savedState=[]; initialized=false; dirty=true;
 if nargin<1
  mesh=steppedTankMesh;
@@ -18,21 +19,28 @@ end
 refV=NaN; ref=[]; unitMode=1; u=tankDisplayUnits(unitMode); unitMenus={};
 f=figure('Name','Water mirror | surface mesh','NumberTitle','off', ...
  'Units','normalized','Position',[.03 .06 .94 .86],'Color',[.96 .96 .96]);
-right=uitabgroup('Parent',f,'Units','normalized','Position',[.015 .045 .97 .94],'Tag','WaterMirrorWorkspace');
-modelPage=uitab('Parent',right,'Title','Model','Tag','ModelPage');
-calibrationPage=uitab('Parent',right,'Title','Calibration','Tag','CalibrationPage');
-solverPage=uitab('Parent',right,'Title','Solver diagnostics','Tag','DiagnosticsPage');
+[right,pages]=tankWorkspacePages(f,{'Model','Calibration','Solver diagnostics'}, ...
+ {'ModelPage','CalibrationPage','DiagnosticsPage'});
+modelPage=pages(1); calibrationPage=pages(2); solverPage=pages(3);
 workspace=uipanel('Parent',modelPage,'Units','normalized','Position',[.01 .02 .44 .96], ...
  'BorderType','none','Tag','SharedModelWorkspace');
 ax=axes('Parent',workspace,'Units','normalized','Position',[.13 .51 .81 .43],'Tag','TankAxes'); hold(ax,'on'); grid(ax,'on'); axis(ax,'equal'); view(ax,3);
 xlabel(ax,'x, m'); ylabel(ax,'y, m'); zlabel(ax,'z, m'); title(ax,'Tank coordinates | free-surface contours');
-wall=patch('Parent',ax,'Vertices',mesh.P,'Faces',mesh.T,'FaceColor',[.65 .67 .7], ...
- 'FaceAlpha',.12,'EdgeColor',[.6 .6 .6],'EdgeAlpha',.18);
+wall=drawTankWall(ax,mesh);
 lineO=plot3(ax,NaN,NaN,NaN,'b-','LineWidth',2); lineD=plot3(ax,NaN,NaN,NaN,'--','Color',[.85 .3 .05],'LineWidth',1.5);
 cO=plot3(ax,NaN,NaN,NaN,'bo','MarkerFaceColor','b'); cD=plot3(ax,NaN,NaN,NaN,'+','Color',[.85 .3 .05],'MarkerSize',9);
 gO=plot3(ax,NaN,NaN,NaN,'bd','MarkerFaceColor','b','MarkerSize',8);
 gD=plot3(ax,NaN,NaN,NaN,'s','Color',[.85 .3 .05],'MarkerSize',11,'LineWidth',1.8);
-legend(ax,[lineO,lineD,gO,gD],{'ODE surface','Direct surface','ODE mass center','Direct mass center'},'Location','best');
+if exist('OCTAVE_VERSION','builtin')
+ % Octave's 3D legend retains queued layout events when a project window
+ % is deleted and reopened. A fixed color key avoids those peer listeners.
+ uicontrol(workspace,'Style','text','Units','normalized','Position',[.03 .955 .47 .035], ...
+  'String','ODE: surface / mass center','ForegroundColor',[0 0 1]);
+ uicontrol(workspace,'Style','text','Units','normalized','Position',[.50 .955 .48 .035], ...
+  'String','Direct: surface / mass center','ForegroundColor',[.85 .3 .05]);
+else
+ legend(ax,[lineO,lineD,gO,gD],{'ODE surface','Direct surface','ODE mass center','Direct mass center'},'Location','best');
+end
 massInfo=uicontrol(workspace,'Style','text','Units','normalized','Position',[.035 .37 .94 .13], ...
  'HorizontalAlignment','left','FontName','FixedWidth','FontSize',10,'BackgroundColor',get(f,'Color'));
 p=uipanel(workspace,'Title','Angles, volume and method','Units','normalized','Position',[.02 .015 .96 .35]);
@@ -119,7 +127,7 @@ applyUnits(1);
 % admit none of the generic candidates. The user can always enter endpoints.
 if isempty(startup)
  insertExamples();
- set(right,'SelectedTab',modelPage);
+ tankWorkspaceTab(right,modelPage);
 
  update([],[]);
 else
@@ -223,7 +231,7 @@ function showCalibrationPoint(alpha,beta,volume)
   errordlg('Invalid calibration volume for current geometry.','Calibration'); return;
  end
  setAngles(alpha,beta); set(v,'Value',min(volume,mesh.capacity));
- set(right,'SelectedTab',modelPage);
+ tankWorkspaceTab(right,modelPage);
  update([],[]);
 end
 function setProjectTitle()
@@ -256,7 +264,7 @@ function tf=projectAvailable()
 end
 function project=captureProject()
  tabs=[solverPage modelPage calibrationPage]; % stable original indices 1..3
- selected=find(tabs==get(right,'SelectedTab'),1);
+ selected=find(tabs==tankWorkspaceTab(right),1);
  [az,el]=view(ax);
  project=struct('format','water-mirror-project','version',1, ...
   'vertices',mesh.P,'faces',mesh.T,'sensorXYZ',sensorXYZ,'sensorIDs',sensorIDs, ...
@@ -328,7 +336,7 @@ function applyProject(project,newMesh,newSensors)
  set(history,'Value',project.history); showHistory([],[]);
  % Both legacy Sensors (2) and legacy Model (4) restore the merged Model.
  tabs=[solverPage modelPage calibrationPage modelPage];
- set(right,'SelectedTab',tabs(project.selectedTab));
+ tankWorkspaceTab(right,tabs(project.selectedTab));
 
 end
 function [m,xyz,ids]=calibrationSnapshot
@@ -575,7 +583,7 @@ function selectFromModel(id)
  row=find(sensorIDs==id,1);
  if isempty(row), return; end
  selectedSensor=row;
- set(right,'SelectedTab',modelPage);
+ tankWorkspaceTab(right,modelPage);
  refreshSensorGraphics();
 end
 function deleteSensor(~,~)

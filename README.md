@@ -7,10 +7,13 @@ tanks described by triangulated cavity surfaces. It calculates liquid levels,
 simulates linear level sensors, builds calibration characteristics and evaluates
 the liquid center of mass for different tank orientations and fill volumes.
 The numerical methods integrate over the boundary without a volumetric mesh.
+The application runs in MATLAB and GNU Octave 11.3.0. See the
+[MATLAB launch instructions](#run-matlab), [Octave launch instructions](#run-gnu-octave)
+and [verification status](#verification).
 
 **AI-generated project:** This project was implemented entirely by an AI agent
 under human direction, including the mathematical algorithms, source code,
-MATLAB interface, tests, documentation and demonstration geometry.
+MATLAB/Octave interface, tests, documentation and demonstration geometry.
 
 **Maintenance status:** This is a completed experimental prototype, provided
 as-is. Active development is not planned. Issues and contributions are welcome,
@@ -22,6 +25,9 @@ independent verification and validation for the intended application.
 
 - MATLAB for the application and MATLAB tests; no additional toolbox is intended
   to be required. The minimum supported MATLAB release has not been established.
+- Alternatively, GNU Octave 11.3.0 with Qt graphics for the application. The
+  numerical API and non-graphics tests also run in `octave-cli`. No Octave Forge
+  packages are required. Older Octave releases have not been verified.
 - Python 3 for regenerating the synthetic STL example (standard library only).
 - NumPy and SciPy only for the optional independent Python numerical validation.
   Install with `python -m pip install -r tools/validation/requirements.txt`.
@@ -53,12 +59,18 @@ test_waterMirror_mesh                          % numerical checks without GUI
 test_tankAttitude                              % configurable attitude axes and large angles
 test_tankInertiaCalibration                    % direction grid, reference angles and calibration
 test_tankSumCalibration                        % weighted signal, inverse branches and workspace export
+test_tankDataTable                             % named-column export compatibility
 test_readTankSTL                               % ASCII/binary STL reader checks
 test_mirrorSegment                             % segment and cavity containment checks
 test_meshContainsSegment                       % containment checks only
 test_tankSensors                               % sensor validation and readouts
 test_calibrateTank                             % calibration, cancellation and CSV
+test_calibrationGeometry                       % contour-free moments and cancellation
+test_calibrationSensorReadings                 % batch readings, contact and parallel sensors
+test_meshVolumeAreas                           % batched exact volume/area integration
+test_tankResponseInfluence                      % Influence equivalence, plateaus and Stop
 test_drawTankSensors                           % hidden graphics cleanup regression
+test_tankSensorRendering                       % visible sensor pixels through the tank
 test_tankProject                               % project persistence round trip
 test_prepareParallelSensors                    % common-direction batch entry
 test_waterMirrorWorkspace                      % workspace graphics smoke test
@@ -70,6 +82,95 @@ test_tankCalibrationPlotGrid                    % angle curves and volume-angle 
 test_calibrationPlotPanel                       % GUI axes, surface and spacing smoke test
 test_repositoryLayout                          % path resolution outside the repository
 ```
+
+## Run (GNU Octave)
+
+Tested target: GNU Octave 11.3.0, the current stable release listed on the
+[official download page](https://octave.org/download.html) on 2026-12-04.
+Open the Octave GUI, change to the project root and run:
+
+```matlab
+run_water_mirror
+run_water_mirror('examples/rounded_tank.stl')
+run_water_mirror('tank_project.mat')
+run_water_mirror_tests          % includes graphics; requires Qt
+```
+
+After updating the source files, save the current project and restart Octave
+before reopening it. This reloads edited functions and GUI callbacks. Existing
+project and calibration MAT files remain supported; recalculation is needed to
+measure the performance of the updated numerical code.
+
+The launcher selects Qt. A CLI-only executable has no Qt toolkit and cannot
+render the application's controls; start the installed Octave GUI instead.
+On Windows use the official Octave shortcut/launcher, which sets up its Qt
+libraries, rather than invoking `octave-gui.exe` directly from its bin directory.
+For calculations without a desktop, from the project root:
+
+```sh
+octave-cli --quiet --eval "run_water_mirror_tests(false)"
+```
+
+`setup_water_mirror` enables the same numerical API shown below. Paths remain
+local to the session. Model, Calibration and Solver diagnostics are selected
+using a workspace dropdown above panels in Octave; MATLAB retains native tabs.
+The application uses classic Qt controls, including editable sensor tables.
+The model uses a fixed color key instead of Octave's 3D legend to avoid stale
+layout callbacks when project windows are deleted and reopened.
+
+Octave has no built-in MATLAB `table`. The Table workspace export and
+`tankSumSegments` therefore return a scalar struct of named column arrays:
+`T.V_m3`, for example, is a numeric column, and
+`T.Properties.VariableNames` lists columns in order. Use `numel(T.V_m3)` for
+its row count. Logical columns and numeric NaN/Inf are preserved. In MATLAB
+these exports remain native tables. Function exports use the same callable API
+in both environments and need the source directories on the session path.
+Project and calibration MAT files are explicitly written in MATLAB v7 format;
+CSV remains unchanged. Exported function handles should be recreated from the
+saved calibration rather than used as a cross-runtime persistence format.
+No Octave Forge packages are required.
+
+| Feature | MATLAB | GNU Octave 11.3.0 |
+| --- | --- | --- |
+| Desktop application | Native tabs | Qt panels with workspace selector |
+| Tank appearance | Translucent surface | Light wireframe with visible interior sensors |
+| Table workspace export | Native table | Struct of named column arrays |
+| Numerical API and function export | Supported | Supported |
+| Project/calibration files | MATLAB v7 MAT | MATLAB v7 MAT |
+| Non-graphics test command | `run_water_mirror_tests(false)` | Same command, including in `octave-cli` |
+
+Octave may warn that legend location `best` falls back to `northeast`.
+Octave displays the cavity as a light wireframe: filled transparent faces can
+occlude interior sensors in its OpenGL renderer. MATLAB retains the translucent
+surface. Font rendering depends on the Qt/OpenGL environment.
+
+### Performance
+
+Calibration uses batch numeric sensor readings and vectorized one-sided
+sensitivities. It skips section centroid/contour construction that calibration
+does not consume. The sample grid, geometric integration, contact tolerances,
+stored fields and cooperative cancellation boundaries are preserved. In a
+profiled Octave 11.3.0 CLI check of the rounded tank (1024 triangles, 3 sensors,
+6 directions, 51 requested levels, 310 actual samples), elapsed time decreased
+from 4.66 s to 1.63 s; all saved curve fields matched the pre-optimization result
+exactly in that case. These are local benchmark timings, not a GUI runtime
+guarantee; direction count, mesh size and sensor count still affect runtime.
+
+Influence evaluates its common volume grid with batched exact clipped-wall
+integrals. Existing calibration samples seed safeguarded Newton brackets;
+sensor responses are evaluated at the solved planes, without interpolating
+readings or changing the root residual tolerance. Working arrays are chunked,
+and Stop is checked between geometry chunks and Newton iterations. In a local
+profiled CLI check with the same rounded tank, 3 sensors, 6 directions and 51
+common volumes, Influence decreased from 5.15 s to 0.30 s (about 17 times faster).
+The maximum difference from the original independent per-sample solver was
+5.1e-8 percentage points; the volume residual criterion is unchanged. This
+measures the numerical calculation; Qt drawing/table rendering costs are separate.
+
+| Profiled calculation | Before | After | Speedup in this case |
+| --- | ---: | ---: | ---: |
+| Calibration, 310 actual samples | 4.66 s | 1.63 s | 2.9x |
+| Influence, 51 common volumes per direction | 5.15 s | 0.30 s | 17x |
 
 ## Repository layout
 
@@ -84,8 +185,8 @@ src/
   sensors/                  Sensor geometry, containment and readings
   calibration/              Calibration, inverse, sensitivity and plot data
   io/                       STL, project persistence and data/Workspace exports
-  ui/                       MATLAB application, controls and display helpers
-tests/                      MATLAB regression and graphics smoke tests
+  ui/                       MATLAB/Octave application, controls and display helpers
+tests/                      MATLAB/Octave numerical and graphics regressions
 examples/                   Analytic demo, STL example and its generator
 tools/validation/           Independent Python numerical validation
 ```
@@ -574,10 +675,20 @@ from their stored completed normals when opened in the GUI.
 
 ## Verification
 
-MATLAB/Octave were unavailable in the AI agent's authoring runtime. An earlier
+The current suite contains 26 tests: 22 numerical and four graphics tests.
+All 22 numerical tests passed in GNU Octave 11.3.0 on Windows on 2026-12-05,
+including the calibration and Influence performance changes. The three GUI
+graphics tests last passed with Qt on 2026-12-04. The sensor rendered-visibility
+and graphics lifecycle tests also passed with FLTK/OpenGL after the wireframe
+fix. The full Qt suite has not been rerun after the rendering/numerical changes.
+The CLI numerical launcher and Qt-required application diagnostic were checked.
+MATLAB has not been rerun for these compatibility changes.
+The numerical regression includes 42 angle/fill cases: maximum volume error
+4.952e-7 m^3 (ODE), 4.689e-10 m^3 (direct), and maximum level difference
+1.461e-6 m. These are regression results for the bundled cases, not a general
+accuracy bound. An earlier
 revision passed the MATLAB tests according to the project owner. The latest
-revision and its new GUI/plot tests have not been independently executed in that
-runtime; no particular MATLAB release or production accuracy is guaranteed. `tools/validation/validation_python.py` is an independently runnable Python
+revision and its new GUI/plot tests have not been independently executed in MATLAB; no particular MATLAB release or production accuracy is guaranteed. `tools/validation/validation_python.py` is an independently runnable Python
 translation of the formulas and algorithms, compared with the analytic box clipping
 method (requires numpy and scipy). It tested 250 random plane sections, coplanar
 horizontal sections and 42 angle/fill combinations. For those cases the maximum

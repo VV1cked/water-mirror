@@ -19,7 +19,7 @@ q=tankSumCalibration(mesh,horizontal,[0;0;1]);
 [b,closed]=tankInvertSum(q,0); assert(max(abs(b-[0 .5]))<1e-12&&closed(1)&&~closed(2));
 [b,closed]=tankInvertSum(q,100); assert(max(abs(b-[.5 1]))<1e-12&&all(closed));
 assert(all(isnan(tankInvertSum(q,50))));
-T=tankSumSegments(q); assert(height(T)==5&&all(T.SignalStart_pct==T.SignalEnd_pct));
+T=tankSumSegments(q); assert(numel(T.SignalStart_pct)==5&&all(T.SignalStart_pct==T.SignalEnd_pct));
 % Full-domain functions accept all 3 coordinates with both signs.
 opt=struct('ranges',[-1 1 1;-1 1 1;-1 1 1]);
 fn=tankWorkspaceCharacteristic(cal,1,0,'Full domain','Function',opt);
@@ -33,9 +33,22 @@ for method={'Exact','Linear','PCHIP','Nearest'}
  assert(max(abs(b-.5))<1e-8&&all(closed));
 end
 T=tankWorkspaceCharacteristic(cal,1,0,'Full domain','Table',opt);
-assert(istable(T)&&height(T)==cal.sampleCount&&all(ismember({'V_m3','Ix','Iy','Iz'},T.Properties.VariableNames)));
+assert((isstruct(T)||istable(T))&&numel(T.V_m3)==cal.sampleCount&&all(ismember({'V_m3','Ix','Iy','Iz'},T.Properties.VariableNames)));
 T=tankWorkspaceCharacteristic(cal,17,0,'Full domain','Table',opt);
-assert(istable(T)&&all(ismember({'StartIncluded','EndIncluded'},T.Properties.VariableNames)));
+assert((isstruct(T)||istable(T))&&all(ismember({'StartIncluded','EndIncluded'},T.Properties.VariableNames)));
+% Every export branch must preserve its named columns on either runtime,
+% including diagnostics, mass properties, blind intervals and influence.
+for metric=[2:14 16 18:20]
+ T=tankWorkspaceCharacteristic(cal,metric,0,'Full domain','Table',opt);
+ names=T.Properties.VariableNames;
+ if metric==19
+  assert(all(ismember({'Min_pct','Max_pct','ValidDirections'},names)));
+ else
+  assert(all(ismember({'Ix','Iy','Iz'},names)));
+ end
+ count=size(T.(names{1}),1);
+ for column=1:numel(names), assert(size(T.(names{column}),1)==count); end
+end
 % Default names use the actual sensor ID, not its position in the list.
 ids=[7;42];
 assert(strcmp(tankWorkspaceName(1,0,ids,'Full domain','Function'),'sensorResponse'));

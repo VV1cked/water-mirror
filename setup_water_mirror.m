@@ -1,5 +1,5 @@
 function root=setup_water_mirror(includeTests)
-% Register the project functions in the current MATLAB session.
+% Register the project functions in the current MATLAB or Octave session.
 % setup_water_mirror(true) also registers the standalone regression tests.
 % No savepath, global startup file or working-directory change.
 if nargin<1, includeTests=false; end

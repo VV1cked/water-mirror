@@ -522,7 +522,9 @@ function clearPlot()
  % cla alone preserves children with HandleVisibility='off', including
  % the auxiliary sample markers used by surfaces. They must not survive
  % a change of metric, display units, series, axes or calibration result.
- colorbar(plotAx,'off'); legend(plotAx,'off');
+ colorbar(plotAx,'off');
+ % Octave errors on legend(ax,'off') before the first plot exists.
+ if ~isempty(get(plotAx,'Children')), legend(plotAx,'off'); end
  delete(allchild(plotAx));
  cla(plotAx);
  hold(plotAx,'off');
@@ -677,7 +679,9 @@ function exportWorkspace(~,~)
  if running||isempty(result)||result.completedPairs==0, return; end
  scope=questdlg('Export which domain?','Workspace export','Current slice','Full domain','Full domain');
  if isempty(scope), return; end
- format=questdlg('Export as a MATLAB table or callable function?','Workspace export','Table','Function','Table');
+ prompt='Export as a MATLAB table or callable function?';
+ if exist('OCTAVE_VERSION','builtin'), prompt='Export named columns (struct) or a callable function? Table creates a struct in Octave.'; end
+ format=questdlg(prompt,'Workspace export','Table','Function','Table');
  if isempty(format), return; end
  method='Exact';
  if strcmp(format,'Function')
@@ -844,7 +848,7 @@ function saveMat(~,~)
  [name,folder]=uiputfile('*.mat','Save calibration snapshot','calibration.mat');
  if isequal(name,0), return; end
  try
-    calibration=result; save(fullfile(folder,name),'calibration');
+    calibration=result; save(fullfile(folder,name),'calibration','-v7');
  catch err
     errordlg(err.message,'Export MAT');
  end
