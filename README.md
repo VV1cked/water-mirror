@@ -486,8 +486,12 @@ cal = calibrateTankDirections(mesh,xyz,1,D,51);
 exportTankCalibrationCSV(cal,'calibration.csv');
 ```
 
-This first prototype intentionally has no polynomial fitting, inverse model or directional interpolation. It does not rerun or alter the
-interactive hydrostatic solvers. MATLAB runtime testing remains outstanding.
+Inverse calibration is available for the Total signal. It preserves separate
+monotone branches and event points, reports ambiguous volume ranges, and
+returns no solution for unreachable signals. Polynomial fitting, interpolation
+between different directions and a joint multi-sensor inverse optimizer are
+not implemented. Calibration does not alter the interactive hydrostatic solvers.
+See [Verification](#verification) for the MATLAB and Octave runtime test status.
 
 ## Saving and opening a project
 
