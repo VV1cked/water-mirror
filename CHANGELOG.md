@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Keep complete table values and elide them at paint time in Octave Qt;
+  resizing columns reveals more digits/text without refreshing Data. Disable
+  wrapping and retain full selected-cell values in tooltips.
+  Preserve the policy across Qt widget rebuilds and data updates.
+
+- Replace parallel-sensor text lists with separate direction fields and a numeric
+  coordinate/length table, row operations, display units and inline validation.
+
 - Draw Octave sensors in a camera-linked foreground layer above the tank;
   draw intersection markers and labels after sensor lines with white
   backgrounds, and reduce the tank wireframe width to 0.25 points.

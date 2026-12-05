@@ -9,7 +9,7 @@ root=setup_water_mirror(true);
 if includeGraphics, tankGraphicsToolkit(); end
 files=dir(fullfile(root,'tests','test_*.m'));
 names=sort({files.name});
-graphics={'test_calibrationPlotPanel.m','test_drawTankSensors.m','test_tankSensorRendering.m','test_waterMirrorWorkspace.m'};
+graphics={'test_calibrationPlotPanel.m','test_drawTankSensors.m','test_tankSensorRendering.m','test_waterMirrorWorkspace.m','test_parallelSensorDialog.m'};
 if ~includeGraphics, names=names(~ismember(names,graphics)); end
 report=repmat(struct('name','','passed',false,'seconds',0,'message',''),numel(names),1);
 for k=1:numel(names)

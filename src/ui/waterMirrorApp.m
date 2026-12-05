@@ -64,7 +64,7 @@ summary=uicontrol(solverPage,'Style','text','Units','normalized','Position',[.02
 plotAx=axes('Parent',solverPage,'Position',[.45 .48 .52 .44]); grid(plotAx,'on');
 history=uicontrol(solverPage,'Style','popupmenu','Units','normalized','Position',[.40 .40 .57 .055], ...
  'String',{'ODE accepted steps','Direct evaluations'},'Callback',@showHistory);
-tab=uitable(solverPage,'Units','normalized','Position',[.40 .03 .57 .35],'RowName',[]);
+tab=tankTable(solverPage,'Units','normalized','Position',[.40 .03 .57 .35],'RowName',[]);
 % The sensor coordinates are fixed in the tank frame, not world coordinates.
 sensorXYZ=zeros(0,6); sensorIDs=zeros(0,1); nextID=1; selectedSensor=[];
 sensors=prepareTankSensors(mesh,sensorXYZ);
@@ -95,7 +95,7 @@ uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .7
  'String','Selected sensor','HorizontalAlignment','left');
 sensorSelector=uicontrol(sensorControls,'Style','popupmenu','Units','normalized','Position',[.27 .775 .70 .045], ...
  'String',{'None'},'Callback',@selectFromList,'Tag','SensorSelector');
-sensorTable=uitable(sensorControls,'Units','normalized','Position',[.025 .60 .95 .165], ...
+sensorTable=tankTable(sensorControls,'Units','normalized','Position',[.025 .60 .95 .165], ...
  'ColumnName',{'ID','x0','y0','z0','x1','y1','z1','Geometry'}, ...
  'ColumnEditable',[false true(1,6) false], ...
  'ColumnWidth',{40 65 65 65 65 65 65 120},'RowName',[],'Tag','SensorCoordinates', ...
@@ -105,7 +105,7 @@ sensorInfo=uicontrol(sensorControls,'Style','text','Units','normalized','Positio
 readingHeading=uicontrol(sensorControls,'Style','text','Units','normalized','Position',[.025 .445 .95 .04], ...
  'String','Readings: blue ODE / orange Direct; distances in metres.', ...
  'HorizontalAlignment','left');
-readingTable=uitable(sensorControls,'Units','normalized','Position',[.025 .02 .95 .42], ...
+readingTable=tankTable(sensorControls,'Units','normalized','Position',[.025 .02 .95 .42], ...
  'ColumnName',{'ID','Method','State','Wet, m','Wet, %','Dry, m','t','From P0, m','Intersection XYZ, m','Depth P0, m','Depth P1, m','Detail'}, ...
  'ColumnWidth',{40 62 100 74 66 74 62 86 180 85 85 180}, ...
  'RowName',[],'ColumnEditable',false(1,12),'Tag','SensorReadings');
@@ -536,26 +536,12 @@ function addParallel(~,~)
  if ~isempty(selectedSensor)&&selectedSensor<=numel(sensors)&&sensors(selectedSensor).valid
   s=sensors(selectedSensor); initial=s.p0.'; direction=(s.p1-s.p0).'/s.length; lengths=s.length;
  end
- answer=inputdlg({'Common direction dx dy dz (normalized automatically)', ...
-  ['Start points x y z, one row per sensor (' u.lengthName '); separate values by spaces'], ...
-  ['Length (' u.lengthName '): one common value or one per start point']}, ...
-  'Add parallel sensors',[1 65;5 65;2 65], ...
-  {num2str(direction,17),strtrim(sprintf('%.17g %.17g %.17g\n',initial.'*u.length)),num2str(lengths*u.length,17)});
- if isempty(answer), return; end
- try
-  dir=parseNumbers(answer{1});
-  rows=regexp(strtrim(dialogText(answer{2})),'[\r\n;]+','split');
-  rows=rows(~cellfun(@(x)isempty(strtrim(x)),rows));
-  starts=zeros(numel(rows),3);
-  for k=1:numel(rows)
-   q=parseNumbers(rows{k});
-   if numel(q)~=3, error('Start row %d must contain exactly three coordinates.',k); end
-   starts(k,:)=q;
-  end
-  [xyz,prepared]=prepareParallelSensors(mesh,dir,starts/u.length,parseNumbers(answer{3})/u.length);
- catch err
-  errordlg(err.message,'Parallel sensors'); return;
- end
+ [dialogFigure,readBatch]=createParallelSensorDialog(f,mesh,initial,direction,lengths,unitMode);
+ dialogCleanup=onCleanup(@()deleteDialog(dialogFigure)); %#ok<NASGU>
+ if isgraphics(dialogFigure), uiwait(dialogFigure); end
+ [xyz,prepared,accepted]=readBatch();
+ if ~accepted, return; end
+ deleteDialog(dialogFigure);
  count=size(xyz,1);
  sensorXYZ=[sensorXYZ;xyz]; sensorIDs=[sensorIDs;(nextID:nextID+count-1).'];
  sensors=[sensors(:);prepared(:)]; nextID=nextID+count;
@@ -663,17 +649,8 @@ function showHistory(~,~)
  grid(plotAx,'on');
 end
 end
-function str=dialogText(str)
-if ischar(str)&&size(str,1)>1, str=cellstr(str); end
-if iscell(str), str=sprintf('%s\n',str{:}); end
-end
-function values=parseNumbers(str)
-% Strict numeric tokens; no eval or str2num. Decimal point, not comma.
-tokens=regexp(strtrim(dialogText(str)),'[\s,;]+','split');
-values=str2double(tokens);
-if isempty(values)||any(~isfinite(values))||~isreal(values)
- error('Enter finite real numbers separated by spaces. Use a decimal point.');
-end
+function deleteDialog(fig)
+if isgraphics(fig), delete(fig); end
 end
 function value=number(x)
 if isfinite(x), value=sprintf('%.7g',x); else, value='--'; end

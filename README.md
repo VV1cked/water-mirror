@@ -105,6 +105,12 @@ The launcher selects Qt. A CLI-only executable has no Qt toolkit and cannot
 render the application's controls; start the installed Octave GUI instead.
 On Windows use the official Octave shortcut/launcher, which sets up its Qt
 libraries, rather than invoking `octave-gui.exe` directly from its bin directory.
+Single-line table rendering uses a small Qt adapter, compiled automatically on
+first GUI launch and cached under the system temporary directory. The official
+Windows distribution includes the compiler and Qt headers. Other installations
+need `mkoctfile`, a C++ compiler, `pkg-config` and development headers for the same
+Qt major version as Octave. If the adapter cannot build, the GUI reports a warning
+and uses native tables with complete cell data; their wrapping policy is unchanged.
 For calculations without a desktop, from the project root:
 
 ```sh
@@ -382,10 +388,13 @@ creates an incomplete row; fill in all six cells. Select a row before Delete
 selected. Add examples tries three vertical segments at 20%, 50%, 80% of the
 bounding-box length and spanning 25–75% of its height; only valid segments
 are added. Some complex tanks may admit none. Existing identical examples
-are not duplicated. Add parallel sensors accepts a common direction (normalized),
-start coordinates one x y z row per sensor, and one shared length or one per
-row. All inputs are in metres except direction; use a decimal point. The batch
-is validated atomically, then stored as ordinary endpoint segments with stable
+are not duplicated. Add parallel sensors provides separate dx, dy and dz fields
+(normalized automatically) and a numeric table with X0, Y0, Z0 and Length columns.
+Add, duplicate or delete rows; choose one common length or edit each row's length.
+Coordinates and lengths use the current display units (m or mm); decimal points
+and commas are accepted. Validation errors stay in the dialog and preserve the
+entered values. The batch is validated atomically, then stored as ordinary
+endpoint segments with stable
 IDs. Arbitrary individual endpoints remain editable. Collinear starts are
 allowed but not required. No dragging or persistent group constraint.
 
@@ -394,6 +403,10 @@ sensor has no readings and is not drawn. On STL import the existing coordinates
 are retained and revalidated, not rescaled. The table shows each active method's
 wet/dry lengths, wet percentage, intersection parameter, distance from P0,
 intersection coordinates and signed endpoint depths (positive below the mirror).
+Tables retain complete cell values and show them on one line, eliding the end
+when a column is narrow. Widening the column reveals more characters immediately.
+Select a cell to expose its full value in the table tooltip.
+Stored coordinates, calculations and exports retain their original precision.
 The grey line is the complete valid sensor; blue solid and orange dashed portions
 are the wetted lengths for ODE and Direct. Circles and squares denote unique
 surface intersections; labels S1, S2, ... identify sensors. The Show in 3D
@@ -683,10 +696,11 @@ from their stored completed normals when opened in the GUI.
 
 ## Verification
 
-The current suite contains 26 tests: 22 numerical and four graphics tests.
+The current suite contains 27 tests: 22 numerical and five graphics tests.
 All 22 numerical tests passed in GNU Octave 11.3.0 on Windows on 2026-12-05,
-including the calibration and Influence performance changes. All four graphics
-tests passed with Qt on 2026-12-05 after adding the sensor foreground layer.
+including the calibration and Influence performance changes. All five graphics
+tests passed with Qt on 2026-12-05, including the sensor foreground layer and
+the numeric parallel-sensor dialog (editing, validation, units and cancellation).
 Rendered visibility was checked against an opaque occluding wall, camera
 rotation and viewport resizing. Sensor visibility and lifecycle tests also
 passed with FLTK/OpenGL. These numerical and graphics checks were separate runs.

@@ -3,6 +3,7 @@ function test_waterMirrorWorkspace
 old=get(0,'DefaultFigureVisible');
 cleanup=onCleanup(@()set(0,'DefaultFigureVisible',old)); %#ok<NASGU>
 set(0,'DefaultFigureVisible','off');
+checkSingleLineTable();
 f=run_water_mirror;
 closeFigure=onCleanup(@()delete(f)); %#ok<NASGU>
 tabs=findall(f,'Tag','WaterMirrorWorkspace');
@@ -96,4 +97,51 @@ for code=[2 4]
     clear loadedCleanup
 end
 disp('Workspace, selection and display units smoke test passed.');
+end
+
+function checkSingleLineTable()
+f=figure('Visible','off'); cleanup=onCleanup(@()delete(f)); %#ok<NASGU>
+value=-1.234567890123456e-120;
+textValue=['A long value with spaces ' repmat('1234567890',1,5)];
+source={value,textValue;pi,sprintf('line one\nline two')};
+t=tankTable(f,'Data',source,'ColumnWidth',{40 80}, ...
+    'ColumnEditable',[true false]);
+data=get(t,'Data');
+assert(data{1,1}==value&&data{2,1}==pi);
+assert(isequaln(data,source));
+assert(isequal(get(t,'ColumnFormat'),{'long g','long g'}));
+assert(isequal(get(t,'ColumnWidth'),{40 80}));
+callback=get(t,'CellSelectionCallback');
+callback(t,struct('Indices',[1 1]));
+assert(str2double(getappdata(t,'SingleLineTableSelectedValue'))==value);
+callback(t,struct('Indices',[1 2]));
+assert(strcmp(getappdata(t,'SingleLineTableSelectedValue'),textValue));
+% Resize the actual Qt header, as a mouse drag does. No Data assignment or
+% refresh is allowed between narrow and wide: native painting must reveal it.
+if exist('OCTAVE_VERSION','builtin')
+    token=getappdata(t,'SingleLineTableQtToken'); assert(~isempty(token));
+    narrow=water_mirror_qt_table(token);
+    assert(narrow.found&&~narrow.wordWrap);
+    assert(strcmp(narrow.text{2},textValue));
+    assert(numel(narrow.visibleText{2})<numel(textValue));
+    wide=water_mirror_qt_table(token,2,1600);
+    assert(strcmp(wide.visibleText{2},textValue));
+    assert(isequaln(get(t,'Data'),source));
+    again=water_mirror_qt_table(token,2,80);
+    assert(strcmp(again.visibleText{2},narrow.visibleText{2}));
+    % Numeric precision becomes visible on expansion too, not just text.
+    full=water_mirror_qt_table(token,1,500);
+    assert(strcmp(full.visibleText{1},full.text{1}));
+    assert(numel(full.text{1})>12&&~full.wordWrap);
+end
+% Numeric settings remain numeric, including after an edit or data refresh.
+numbers=[pi value;1/3 1e150]; set(t,'Data',numbers);
+assert(isequal(get(t,'Data'),numbers));
+numbers(1,1)=sqrt(2); set(t,'Data',numbers);
+assert(isequal(get(t,'Data'),numbers));
+if exist('OCTAVE_VERSION','builtin')
+    drawnow;
+    state=water_mirror_qt_table(token);
+    assert(state.found&&~state.wordWrap);
+end
 end
