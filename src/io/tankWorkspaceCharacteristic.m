@@ -22,7 +22,9 @@ if ~any(strcmp(options.method,{'Exact','Nearest','Linear','PCHIP'})), error('Unk
 if ~any(strcmp(scope,{'Full domain','Current slice'})), error('Unknown export scope.'); end
 mesh=prepareTankMesh(result.vertices,result.faces);
 sensors=prepareTankSensors(mesh,result.sensorXYZ); L=[sensors.length];
-D=result.directions(1:result.completedPairs,:);
+% Stored normals are authoritative in both angular v4 and directional v5.
+% Do not migrate/deduplicate here: options.pair refers to the original curves.
+D=-reshape([result.curves(1:result.completedPairs).n],3,result.completedPairs).';
 fullCenter=result.curves(1).massCenter(end,:);
 nominal=D(options.pair,:);
 isFull=strcmp(scope,'Full domain');

@@ -109,7 +109,7 @@ t=tankTable(f,'Data',source,'ColumnWidth',{40 80}, ...
 data=get(t,'Data');
 assert(data{1,1}==value&&data{2,1}==pi);
 assert(isequaln(data,source));
-assert(isequal(get(t,'ColumnFormat'),{'long g','long g'}));
+assert(isequal(get(t,'ColumnFormat'),{'long g',[]}));
 assert(isequal(get(t,'ColumnWidth'),{40 80}));
 callback=get(t,'CellSelectionCallback');
 callback(t,struct('Indices',[1 1]));
@@ -143,5 +143,14 @@ if exist('OCTAVE_VERSION','builtin')
     drawnow;
     state=water_mirror_qt_table(token);
     assert(state.found&&~state.wordWrap);
+end
+% Pure text and mixed numeric/limit columns must use automatic per-cell types.
+annotated={1,'valid','+Inf (limit)';2,'incomplete',.25};
+set(t,'Data',annotated);
+assert(isequal(get(t,'ColumnFormat'),{'long g',[],[]}));
+assert(isequal(get(t,'Data'),annotated));
+if exist('OCTAVE_VERSION','builtin')
+    drawnow; state=water_mirror_qt_table(token);
+    assert(strcmp(state.text{2},'valid')&&strcmp(state.text{3},'+Inf (limit)'));
 end
 end

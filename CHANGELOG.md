@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix issues #1–#3: choose numeric table formats only for numeric columns,
+  verify native Qt builds in a private per-user cache, and support angular v4
+  snapshots directly in Influence and Workspace exports without reindexing curves.
+
 - Remove the redundant `demo_waterMirror` compatibility launcher; launch the
   application with `run_water_mirror`.
 

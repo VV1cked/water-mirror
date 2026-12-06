@@ -43,6 +43,23 @@ assert(all(isnan(reshape(qq.response(4,1,:),[],1))));
 % Partial calibrations query completed directions only.
 r.completedPairs=2; partial=tankResponseInfluence(r,1);
 assert(size(partial.response,2)==2&&size(partial.directions,1)==2);
+% Public angular v4 snapshots have no directions field. Preserve their curve
+% indices, including repeated physical directions (0 and 360 degrees).
+angular=calibrateTank(mesh,xyz,(1:3).',[0 360],0,5);
+legacy=tankResponseInfluence(angular,2);
+assert(size(legacy.directions,1)==2&&legacy.nominal==2);
+assert(max(abs(legacy.directions(1,:)+angular.curves(1).n.'))<1e-14);
+assert(max(abs(legacy.directions(2,:)+angular.curves(2).n.'))<1e-14);
+assert(angular.version==4&&~isfield(angular,'directions'));
+for metric=[1 16 19 20]
+    options=struct('pair',2,'influence',legacy);
+    T=tankWorkspaceCharacteristic(angular,metric,0,'Full domain','Table',options);
+    assert(~isempty(T.V_m3));
+    fn=tankWorkspaceCharacteristic(angular,metric,0,'Full domain','Function',options);
+    if metric==19, value=fn(.5*mesh.capacity);
+    else, value=fn(.5*mesh.capacity,legacy.directions(2,1),legacy.directions(2,2),legacy.directions(2,3)); end
+    assert(all(isfinite(value(:))));
+end
 disp('Influence response, exact volume, plateau and cancellation tests passed.');
 function keep=failDuringSolve(done,total)
     if done==1

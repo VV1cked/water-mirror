@@ -58,6 +58,7 @@ test_tankAttitude                              % configurable attitude axes and 
 test_tankInertiaCalibration                    % direction grid, reference angles and calibration
 test_tankSumCalibration                        % weighted signal, inverse branches and workspace export
 test_tankDataTable                             % named-column export compatibility
+test_tankQtCachedBuild                         % native cache integrity/publication (Octave)
 test_readTankSTL                               % ASCII/binary STL reader checks
 test_mirrorSegment                             % segment and cavity containment checks
 test_meshContainsSegment                       % containment checks only
@@ -104,7 +105,12 @@ render the application's controls; start the installed Octave GUI instead.
 On Windows use the official Octave shortcut/launcher, which sets up its Qt
 libraries, rather than invoking `octave-gui.exe` directly from its bin directory.
 Single-line table rendering uses a small Qt adapter, compiled automatically on
-first GUI launch and cached under the system temporary directory. The official
+first GUI launch and cached per user (`%LOCALAPPDATA%/water-mirror/qt` on Windows,
+`$XDG_CACHE_HOME/water-mirror/qt` or `~/.cache/water-mirror/qt` on POSIX).
+POSIX cache directories are created with mode 0700; foreign ownership, symlinks
+and unsafe permissions/ancestors are rejected. Only complete builds are published, and binary
+SHA-256 hashes are verified before reuse. Build keys include the native source,
+Octave/platform, compiler version/flags and complete Qt header version. The official
 Windows distribution includes the compiler and Qt headers. Other installations
 need `mkoctfile`, a C++ compiler, `pkg-config` and development headers for the same
 Qt major version as Octave. If the adapter cannot build, the GUI reports a warning
@@ -724,19 +730,27 @@ The former angle-based functions remain for the existing numerical
 regression tests and older snapshots. The active Calibration workspace
 uses version-5 direction snapshots; old angular snapshots are converted
 from their stored completed normals when opened in the GUI.
+`tankResponseInfluence` and `tankWorkspaceCharacteristic` also accept validated
+v4 snapshots directly, using stored normals without changing curve order or
+deduplicating directions. Project load/save retains the snapshot version.
 
 ## Verification
 
-The current suite contains 27 tests: 22 numerical and five graphics tests.
-All 22 numerical tests passed in GNU Octave 11.3.0 on Windows on 2026-12-05,
-including the calibration and Influence performance changes. All five graphics
+The current suite contains 28 tests: 23 numerical/non-graphics and five graphics tests.
+All 23 numerical/non-graphics tests passed in GNU Octave 11.3.0 on Windows on
+2026-12-06, including v4 project/export compatibility and native-cache integrity.
+The workspace/table, parallel-sensor dialog and calibration-panel Qt tests also
+passed on 2026-12-06, including mixed text/limit columns and real private-cache
+build/load. All five graphics
 tests passed with Qt on 2026-12-05, including the sensor foreground layer and
 the numeric parallel-sensor dialog (editing, validation, units and cancellation).
 Rendered visibility was checked against an opaque occluding wall, camera
 rotation and viewport resizing. Sensor visibility and lifecycle tests also
 passed with FLTK/OpenGL. These numerical and graphics checks were separate runs.
 The CLI numerical launcher and Qt-required application diagnostic were checked.
-MATLAB has not been rerun for these compatibility changes.
+MATLAB has not been rerun for these compatibility changes. POSIX-specific cache
+ownership, permission and symlink tests are included but were not executed in
+this Windows environment.
 The numerical regression includes 42 angle/fill cases: maximum volume error
 4.952e-7 m^3 (ODE), 4.689e-10 m^3 (direct), and maximum level difference
 1.461e-6 m. These are regression results for the bundled cases, not a general

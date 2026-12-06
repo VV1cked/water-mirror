@@ -11,6 +11,13 @@ assert(isequal(T.Iy,[5;7;9]));
 E=tankArrayTable(zeros(0,2),'VariableNames',{'Ix','Iy'});
 assert(isempty(E.Ix)&&isempty(E.Iy));
 assert(isequal(tankJoinTables([],E,1),E));
+% Numeric formats must not turn text or limit annotations into NaN in MATLAB.
+assert(isequal(tankTableColumnFormats({1,'valid';2,'incomplete'}),{'long g',[]}));
+assert(isequal(tankTableColumnFormats({1;'+Inf (limit)';'N/A: empty'}),{[]}));
+assert(isequal(tankTableColumnFormats({1;''}),{[]}));
+assert(isequal(tankTableColumnFormats([pi NaN;Inf -1]),{'long g','long g'}));
+assert(isequal(tankTableColumnFormats(false(2,1)),{[]}));
+assert(isempty(tankTableColumnFormats(cell(0,0))));
 if exist('OCTAVE_VERSION','builtin')
     assert(isstruct(T)&&isscalar(T));
 else

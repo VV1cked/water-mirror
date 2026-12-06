@@ -16,6 +16,14 @@ saveTankProject(name,project);
 [p,q,s]=loadTankProject(name);
 assert(isequaln(project,p)&&isequal(m.P,q.P)&&isequal(m.T,q.T)&&s.valid);
 assert(~tankProjectChanged(project,p));
+% A validated/loaded public calibrateTank snapshot remains v4, and must be
+% usable directly by the same APIs as the UI's migrated directional snapshot.
+loadedInfluence=tankResponseInfluence(p.calibration.result,1);
+assert(size(loadedInfluence.response,2)==cal.completedPairs);
+for metric=[16 19 20]
+    T=tankWorkspaceCharacteristic(p.calibration.result,metric,0,'Full domain','Table');
+    assert(~isempty(T.V_m3));
+end
 viewOnly=p; viewOnly.selectedTab=2; viewOnly.calibration.metric=14; viewOnly.displayUnits=1;
 viewOnly.calibration.plotAxes=6; viewOnly.calibration.plotComponent=2; viewOnly.calibration.fixedFillText='37';
 assert(~tankProjectChanged(project,viewOnly));

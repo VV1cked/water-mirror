@@ -29,7 +29,7 @@ end
 initializing=false;
 
 function formatColumns(~,~)
-    formats=repmat({'long g'},1,size(get(t,'Data'),2));
+    formats=tankTableColumnFormats(get(t,'Data'));
     if ~isequal(get(t,'ColumnFormat'),formats), set(t,'ColumnFormat',formats); end
 end
 function selectCell(source,event)
