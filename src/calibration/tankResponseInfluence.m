@@ -5,7 +5,6 @@ mesh=prepareTankMesh(result.vertices,result.faces);
 sensors=prepareTankSensors(mesh,result.sensorXYZ); L=[sensors.length];
 N=result.completedPairs; V=linspace(0,result.capacity,result.nLevels).';
 D=-reshape([result.curves(1:N).n],3,N).'; % v4/v5: preserve curve order and duplicates
-if N*numel(V)*(numel(L)+1)>2000000, error('Too many response samples.'); end
 q=struct('volume',V,'directions',D, ...
     'response',nan(numel(V),N,numel(L)+1),'nominal',nominal,'cancelled',false);
 progressFailure=[];

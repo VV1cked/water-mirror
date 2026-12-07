@@ -25,7 +25,6 @@ else
     end
 end
 count=numel(X);
-if count>200000||count*ns>2000000, error('Too many plot points.'); end
 Q=D(indices(:),:); alpha=zeros(count,1); beta=alpha;
 for j=1:count
     a=tankInertiaAngles(Q(j,:),result.attitudeAxes); alpha(j)=a(1); beta(j)=a(2);

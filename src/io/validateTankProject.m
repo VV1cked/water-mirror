@@ -98,12 +98,12 @@ else
     if any(diff(r.alphaDeg(:))<=0)||any(diff(r.betaDeg(:))<=0), error('Invalid angle grid.'); end
     totalDirections=numel(r.alphaDeg)*numel(r.betaDeg);
 end
-checkInteger(r.nLevels,2,2001);
-checkInteger(r.totalPairs,1,200000);
+validateattributes(r.nLevels,{'numeric'},{'real','finite','scalar','integer','>=',2});
+checkInteger(r.totalPairs,1,totalDirections);
 if r.totalPairs~=totalDirections, error('Invalid calibration grid size.'); end
 checkInteger(r.completedPairs,0,r.totalPairs); checkInteger(r.cancelled,0,1);
 if ~r.cancelled&&r.completedPairs~=r.totalPairs, error('Incomplete calibration without cancellation.'); end
-checkInteger(r.sampleCount,0,200000);
+validateattributes(r.sampleCount,{'numeric'},{'real','finite','scalar','integer','nonnegative'});
 validateattributes(r.seconds,{'numeric'},{'real','finite','scalar','nonnegative'});
 if ~isstruct(r.curves)||numel(r.curves)~=r.completedPairs, error('Invalid curve count.'); end
 total=0;
@@ -177,7 +177,7 @@ for i=1:numel(r.curves)
     end
     total=total+k;
 end
-if total~=r.sampleCount||total*ns>2000000, error('Invalid calibration sample count.'); end
+if total~=r.sampleCount, error('Invalid calibration sample count.'); end
 if ~directional, r.version=4; end
 end
 function curves=addEmptyMassCenterField(curves)

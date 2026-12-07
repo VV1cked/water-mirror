@@ -8,7 +8,6 @@ end
 a=cell(1,3);
 for k=1:3
     lo=ranges(k,1); hi=ranges(k,2); step=ranges(k,3);
-    if (hi-lo)/step>2000, error('Too many component samples.'); end
     x=lo:step:hi;
     if hi-x(end)>16*eps, x(end+1)=hi; else, x(end)=hi; end
     a{k}=x;
@@ -16,7 +15,6 @@ end
 D=zeros(0,3);
 for k=1:3
     ij=setdiff(1:3,k);
-    if numel(a{ij(1)})*numel(a{ij(2)})>200000, error('Too many direction samples.'); end
     [x,y]=ndgrid(a{ij(1)},a{ij(2)});
     z2=1-x(:).^2-y(:).^2; ok=z2>=-32*eps;
     x=x(ok); y=y(ok); z2=z2(ok); z2(abs(z2)<=32*eps)=0;

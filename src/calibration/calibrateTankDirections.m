@@ -8,7 +8,7 @@ if nargin<6 || isempty(progress), progress=@(~,~)true; end
 if nargin<7, attitudeAxes=[]; end
 [B,attitudeAxes]=tankAttitudeFrame(attitudeAxes);
 directions=tankInertiaDirections(directions);
-validateattributes(nLevels,{'numeric'},{'real','finite','scalar','integer','>=',2,'<=',2001});
+validateattributes(nLevels,{'numeric'},{'real','finite','scalar','integer','>=',2});
 validateattributes(ids,{'numeric'},{'real','finite','vector','integer','positive','nonempty'});
 
 ids=double(ids(:)); xyz=double(xyz);
@@ -22,9 +22,6 @@ if ~isempty(bad)
         ids(bad),sensors(bad).status,sensors(bad).detail);
 end
 ns=numel(sensors); total=size(directions,1);
-if total*(nLevels+2*ns)>200000 || total*(nLevels+2*ns)*ns>2000000
-    error('calibrateTank:Size','Too many samples for prototype. Reduce directions, levels or sensors.');
-end
 result=struct('version',5,'capacity',mesh.capacity,'vertices',mesh.P,'faces',mesh.T, ...
     'sensorXYZ',xyz,'sensorIDs',ids,'attitudeAxes',attitudeAxes,'directions',directions, ...
     'nLevels',nLevels,'totalPairs',total,'completedPairs',0,'sampleCount',0, ...

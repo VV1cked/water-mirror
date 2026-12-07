@@ -90,5 +90,28 @@ end
 p.calibration.rangeMode=2; p.calibration.angleRanges=ar;
 p=validateTankProject(p);
 assert(p.calibration.rangeMode==2&&isequal(p.calibration.angleRanges,ar));
+% No arbitrary sample-count caps: exercise formerly rejected inputs without
+% running a large calibration to completion.
+dense=tankInertiaAngleGrid([0 21 .01;0 0 1;0 0 1]);
+assert(size(dense,1)==2101);
+cosines=tankInertiaGrid([-.5 .5 1/2048;0 0 1;-1 -.8 .2]);
+assert(size(cosines,1)>=2049);
+levels=2002;
+partial=calibrateTankDirections(mesh,xyz,ids,dense,levels,@(~,~)false,p.attitudeAxes);
+assert(partial.cancelled&&partial.completedPairs==0&&partial.nLevels==levels);
+assert(partial.totalPairs==size(dense,1)&&partial.sampleCount==0);
+legacyPartial=calibrateTank(mesh,xyz,ids,0:100,0,levels,@(~,~)false,p.attitudeAxes);
+assert(legacyPartial.cancelled&&legacyPartial.nLevels==levels&&legacyPartial.totalPairs==101);
+% Project persistence must accept a large requested grid, even when stopped
+% before the first direction completes.
+p.calibration.result=partial; p.calibration.pair=1;
+filename=[tempname '.mat'];
+cleanup=onCleanup(@()delete(filename)); %#ok<NASGU>
+saveTankProject(filename,p);
+loaded=loadTankProject(filename);
+assert(loaded.calibration.result.totalPairs==2101&&loaded.calibration.result.nLevels==levels);
+% Corrupt metadata must still be rejected.
+bad=loaded; bad.calibration.result.sampleCount=1;
+failed=false; try, validateTankProject(bad); catch, failed=true; end; assert(failed);
 disp('Inertia direction calibration tests passed.');
 end

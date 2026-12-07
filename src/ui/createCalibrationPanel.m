@@ -484,12 +484,8 @@ function run(~,~)
     count=str2double(get(levels,'String'));
     [mesh,xyz,ids]=getSnapshot();
     % Validate before replacing a previous result.
-    validateattributes(count,{'numeric'},{'real','finite','scalar','integer','>=',2,'<=',2001});
+    validateattributes(count,{'numeric'},{'real','finite','scalar','integer','>=',2});
     if isempty(ids), error('Add at least one valid sensor in Model.'); end
-    if size(D,1)*(count+2*numel(ids))>200000 || ...
-       size(D,1)*(count+2*numel(ids))*numel(ids)>2000000
-        error('Too many samples. Reduce ranges or sample count.');
-    end
     s=prepareTankSensors(mesh,xyz); bad=find(~[s.valid],1);
     if ~isempty(bad), error('S%d: %s. Fix or delete it before calibration.',ids(bad),s(bad).status); end
  catch err

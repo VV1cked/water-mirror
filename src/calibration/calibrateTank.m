@@ -9,7 +9,7 @@ if nargin<8, attitudeAxes=[]; end
 [B,attitudeAxes]=tankAttitudeFrame(attitudeAxes);
 validateattributes(alphaDeg,{'numeric'},{'real','finite','vector','nonempty'});
 validateattributes(betaDeg,{'numeric'},{'real','finite','vector','nonempty'});
-validateattributes(nLevels,{'numeric'},{'real','finite','scalar','integer','>=',2,'<=',2001});
+validateattributes(nLevels,{'numeric'},{'real','finite','scalar','integer','>=',2});
 validateattributes(ids,{'numeric'},{'real','finite','vector','integer','positive','nonempty'});
 alphaDeg=unique(double(alphaDeg(:)),'sorted');
 betaDeg=unique(double(betaDeg(:)),'sorted');
@@ -24,9 +24,6 @@ if ~isempty(bad)
         ids(bad),sensors(bad).status,sensors(bad).detail);
 end
 ns=numel(sensors); total=numel(alphaDeg)*numel(betaDeg);
-if total*(nLevels+2*ns)>200000 || total*(nLevels+2*ns)*ns>2000000
-    error('calibrateTank:Size','Too many samples for prototype. Reduce angles, levels or sensors.');
-end
 result=struct('version',4,'capacity',mesh.capacity,'vertices',mesh.P,'faces',mesh.T, ...
     'sensorXYZ',xyz,'sensorIDs',ids,'attitudeAxes',attitudeAxes,'alphaDeg',alphaDeg,'betaDeg',betaDeg, ...
     'nLevels',nLevels,'totalPairs',total,'completedPairs',0,'sampleCount',0, ...

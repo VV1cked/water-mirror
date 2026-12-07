@@ -20,9 +20,6 @@ switch mode
 end
 if mode<=3, y=0; end
 [X,Y]=meshgrid(x,y); count=numel(X);
-if count>200000||count*ns>2000000
-    error('tankCalibrationPlotGrid:Size','Too many plot points. Reduce calibration grid.');
-end
 switch mode
  case 2, A=X; B=bb+zeros(size(X)); F=fixedFill+zeros(size(X));
  case 3, A=aa+zeros(size(X)); B=X; F=fixedFill+zeros(size(X));

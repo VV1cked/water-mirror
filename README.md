@@ -475,6 +475,11 @@ component bounding box of the generated samples (not an exact continuous
 angular-domain boundary). Direction labels show canonical equivalent roll,
 pitch and reference yaw=0 in degrees followed by (Ix,Iy,Iz).
 
+There is no application-defined upper bound on the number of directions,
+height samples, sensor readings or plot points. Heights require an integer
+sample count of at least two; range steps must be positive. Computation and
+storage are subject to the normal limits of the MATLAB/Octave runtime.
+
 Run calibration takes a snapshot of the current cavity and sensor configuration.
 For each direction it samples the exact STL volume and sensor readings at uniform h
 levels plus all sensor endpoint projections. This produces a nonuniform
@@ -753,8 +758,9 @@ deduplicating directions. Project load/save retains the snapshot version.
 ## Verification
 
 The current suite contains 28 tests: 23 numerical/non-graphics and five graphics tests.
-The angular-range and empty-volume endpoint changes are not covered by the
-historical runtime results below; their new regressions still require a rerun.
+The angular-range, empty-volume endpoint and sample-limit removal changes
+are not covered by the historical runtime results below; their new
+regressions still require a rerun.
 All 23 numerical/non-graphics tests passed in GNU Octave 11.3.0 on Windows on
 2026-12-06, including v4 project/export compatibility and native-cache integrity.
 The workspace/table, parallel-sensor dialog and calibration-panel Qt tests also
