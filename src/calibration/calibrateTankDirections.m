@@ -73,8 +73,10 @@ for i=1:total
             A=max(0,A);
             V=max(vol(j-1),min(mesh.capacity,max(0,V)));
         end
-        if V==0, g=nan(3,1);
-        elseif V==mesh.capacity, g=fullCenter;
+        if V==0
+            g=nan(3,1); A=0; wet(j,:)=0; frac(j,:)=0;
+        elseif V==mesh.capacity
+            g=fullCenter; A=0; wet(j,:)=[sensors.length]; frac(j,:)=1;
         elseif any(~isfinite(g)), error('calibrateTank:MassCenter','Nonfinite center at inertia=[%g %g %g] h=%g.',inertia,h);
         end
         G(j,:)=g(:).';

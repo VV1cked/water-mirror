@@ -378,8 +378,9 @@ distance tolerance in metres; the default is 16 ulps at the coordinate/offset
 scale. Classification snaps distances within tolerance to zero, while the
 returned signed distances are raw. Points close to the plane may therefore
 be classified as touching within tolerance.
-A finite plane is required: empty/full tank states from meshLevel have
-h=NaN and should be handled separately by the caller. For an actual immersed
+A finite plane is required: empty/full tank states from meshLevel return
+the lower/upper limiting plane offset, respectively, and zero area. These
+are not physical free surfaces; the caller must use empty/full sensor states. For an actual immersed
 sensor the segment must lie inside the original cavity (wet or dry).
 The explicit tolerance is shared by the plane and containment checks; when
 omitted the containment boundary tolerance is 64 ulps of the cavity coordinate
@@ -450,7 +451,8 @@ coordinates directly rather than dragging in the 3D plot.
 ## Calibration prototype
 
 Open the Calibration tab after arranging sensors. All listed sensors must be
-valid; incomplete or invalid rows must be fixed/deleted first. Set start/end/step
+valid; incomplete or invalid rows must be fixed/deleted first. Choose the
+range input mode in Calibration settings. Direction cosines accepts start/end/step
 for the three dimensionless components Ix,Iy,Iz of the effective inertia
 direction in STL coordinates, and the number of uniform h samples per
 direction (default 51). Components lie in [-1,1] and their squared sum
@@ -462,12 +464,26 @@ to coincide with an input step. The positive free-surface normal is
 n=-I, where I is a unit vector pointing into the liquid. No zero-vector
 equilibrium or acceleration magnitude is modeled.
 
+The alternative Roll / pitch / yaw (deg) mode accepts three angular ranges.
+Angles use the project attitude axes and standard Euler order Rz(yaw)*Ry(pitch)*Rx(roll).
+For vertical effective inertia yaw is a rotation about the world vertical and
+cancels from R.'*ez; it does not add directions or redundant calibration work.
+The grid is converted to unique unit inertia directions before calculation;
+angular steps are never treated as cosine steps. Both input range tables and
+the active mode are saved in the project. Exports in angular mode retain the
+component bounding box of the generated samples (not an exact continuous
+angular-domain boundary). Direction labels show canonical equivalent roll,
+pitch and reference yaw=0 in degrees followed by (Ix,Iy,Iz).
+
 Run calibration takes a snapshot of the current cavity and sensor configuration.
 For each direction it samples the exact STL volume and sensor readings at uniform h
 levels plus all sensor endpoint projections. This produces a nonuniform
 volume grid; no hydrostatic root solve or volume interpolation is used.
 The empty/full endpoints have exact volumes, 0/100% sensor readings and
-zero physical mirror area. Sensitivities use geometric section limits,
+zero physical mirror area. Direct/batched level solvers return finite limiting
+plane offsets at empty/full volumes. Mass center at zero volume and the
+left sensitivity at zero volume remain undefined (N/A), never invented zeros.
+Sensitivities use geometric section limits,
 not the displayed zero area at these endpoints.
 
 Stop is cooperative: it discards the unfinished direction and retains
@@ -737,6 +753,8 @@ deduplicating directions. Project load/save retains the snapshot version.
 ## Verification
 
 The current suite contains 28 tests: 23 numerical/non-graphics and five graphics tests.
+The angular-range and empty-volume endpoint changes are not covered by the
+historical runtime results below; their new regressions still require a rerun.
 All 23 numerical/non-graphics tests passed in GNU Octave 11.3.0 on Windows on
 2026-12-06, including v4 project/export compatibility and native-cache integrity.
 The workspace/table, parallel-sensor dialog and calibration-panel Qt tests also

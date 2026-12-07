@@ -98,7 +98,9 @@ function [y,included]=at(V,I,m)
         return;
     end
     validateattributes(V,{'numeric'},{'real','finite','scalar','>=',0,'<=',mesh.capacity});
-    if strcmp(options.method,'Nearest')
+    if V==0||V==mesh.capacity
+        q=tankCharacteristicSample(mesh,sensors,n,V,fullCenter,any(m==[4 5 6 7 18]));
+    elseif strcmp(options.method,'Nearest')
         c=result.curves(k); [~,j]=min(abs(c.volume-V));
         q=c; fields={'h','area','wetLength','wetFraction','sensitivity','sensitivityLeft','sensitivityRight','activeCount','massCenter'};
         for t=1:numel(fields), f=fields{t}; A=c.(f); q.(f)=A(j,:); end
@@ -114,7 +116,9 @@ function [y,included]=at(V,I,m)
 end
 function y=atResponse(V,I)
     [I,k]=direction(I);
-    if strcmp(options.method,'Nearest')
+    if V==0, wet=zeros(size(L));
+    elseif V==mesh.capacity, wet=L;
+    elseif strcmp(options.method,'Nearest')
         c=result.curves(k); [~,j]=min(abs(c.volume-V)); wet=c.wetLength(j,:);
     else
         q=sampleAt(V,I,k,1); wet=q.wetLength;

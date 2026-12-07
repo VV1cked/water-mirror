@@ -17,6 +17,7 @@ for k=1:numel(h)
     if k==1, state='empty'; V(k)=0;
     elseif k==numel(h), state='full'; V(k)=mesh.capacity;
     else, state='plane'; V(k)=meshVolume(mesh,n,h(k)); end
+    if V(k)==0, state='empty'; elseif V(k)==mesh.capacity, state='full'; end
     r=readTankSensors(sensors,n,h(k),state);
     actual(k)=100*sum([r.wetLength])/sum(L);
 end

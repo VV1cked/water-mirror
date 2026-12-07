@@ -6,24 +6,28 @@ if nargin<4, onChanged=@()[]; end
 if nargin<5, getAxes=@()[1;2]; end
 result=[]; running=false; stopped=false; stale=false; selectedRow=[]; coverage=[]; unitMode=1; u=tankDisplayUnits(unitMode); plotGrid=[]; preferredComponent=0; selectedPair=1; branch=-1; influence=[]; inverseModel=[]; calibrationRanges=[];
 defaultRanges=[-1 1 .25;-1 1 .25;-1 1 .25];
+defaultAngleRanges=[-30 30 15;-30 30 15;0 0 15];
+cosineRanges=defaultRanges; angleRanges=defaultAngleRanges; rangeKind=1;
 settings=uipanel('Parent',page,'Title','Calibration settings','Units','normalized','Position',[.015 .02 .27 .96]);
-uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .91 .92 .07], ...
- 'String','Inertia direction cosines (unit sphere)','HorizontalAlignment','left');
-ranges=tankTable(settings,'Units','normalized','Position',[.04 .70 .92 .20], ...
+rangeMode=uicontrol(settings,'Style','popupmenu','Units','normalized','Position',[.04 .925 .92 .055], ...
+ 'String',{'Direction cosines (XYZ)','Roll / pitch / yaw (deg)'},'Callback',@rangeModeChanged,'Tag','CalibrationRangeMode');
+rangeHint=uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .865 .92 .055], ...
+ 'String','Unit sphere: Ix^2+Iy^2+Iz^2=1','HorizontalAlignment','left','Tag','CalibrationRangeHint');
+ranges=tankTable(settings,'Units','normalized','Position',[.04 .65 .92 .21], ...
  'Data',defaultRanges,'RowName',{'Ix','Iy','Iz'}, ...
- 'ColumnName',{'Start','End','Step'},'ColumnEditable',true(1,3),'CellEditCallback',@settingsChanged);
-uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .63 .92 .055], ...
+ 'ColumnName',{'Start','End','Step'},'ColumnEditable',true(1,3),'CellEditCallback',@settingsChanged,'Tag','CalibrationDirectionRanges');
+uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .595 .92 .05], ...
  'String','h samples / direction','HorizontalAlignment','left');
-levels=uicontrol(settings,'Style','edit','Units','normalized','Position',[.04 .57 .92 .055],'String','51','Callback',@settingsChanged);
-runButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.04 .49 .59 .065], ...
- 'String','Run calibration','Callback',@run);
-stopButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.66 .49 .30 .065], ...
+levels=uicontrol(settings,'Style','edit','Units','normalized','Position',[.04 .54 .92 .05],'String','51','Callback',@settingsChanged);
+runButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.04 .465 .59 .065], ...
+ 'String','Run calibration','Callback',@run,'Tag','CalibrationRun');
+stopButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.66 .465 .30 .065], ...
  'String','Stop','Enable','off','Callback',@stop);
-matButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.04 .40 .45 .065], ...
+matButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.04 .385 .45 .065], ...
  'String','Save MAT','Enable','off','Callback',@saveMat);
-csvButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.51 .40 .45 .065], ...
+csvButton=uicontrol(settings,'Style','pushbutton','Units','normalized','Position',[.51 .385 .45 .065], ...
  'String','Save CSV','Enable','off','Callback',@saveCsv);
-info=uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .04 .92 .33], ...
+info=uicontrol(settings,'Style','text','Units','normalized','Position',[.04 .04 .92 .32], ...
  'String','Set inertia ranges and run. All sensors must be valid.','HorizontalAlignment','left');
 plotSettings=uipanel('Parent',page,'Title','Plot settings','Units','normalized', ...
  'Position',[.31 .81 .67 .18],'Tag','CalibrationPlotSettings');
@@ -49,7 +53,7 @@ fixedLabel=uicontrol(plotSettings,'Style','text','Units','normalized','Position'
  'String','Direction','HorizontalAlignment','left');
 branchLabel=uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.34 .31 .14 .18], ...
  'String','Branch','HorizontalAlignment','left');
-uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.51 .31 .21 .18], ...
+fillLabel=uicontrol(plotSettings,'Style','text','Units','normalized','Position',[.51 .31 .21 .18], ...
  'String','Fixed fill, %','HorizontalAlignment','left');
 fixedAlpha=uicontrol(plotSettings,'Style','popupmenu','Units','normalized','Position',[.02 .06 .30 .23], ...
  'String',{'--'},'Enable','off','Callback',@fixedAngleChanged,'Tag','CalibrationFixedDirection');
@@ -150,14 +154,23 @@ function fixedAngleChanged(src,~)
  updatePlot();
 end
 function syncFixedAngles(mode,m,hasData)
- set(fixedLabel,'String','Direction'); set(branchLabel,'String','Branch');
+ set(fixedLabel,'String','Direction: R/P/Y deg (Ix, Iy, Iz)'); set(branchLabel,'String','Branch');
+ if mode==1
+    set(fixedAlpha,'Position',[.02 .06 .69 .23]);
+    set(fixedLabel,'Position',[.02 .31 .69 .18]);
+    set([branchLabel,fixedBeta,fillLabel,angleFill],'Visible','off');
+ else
+    set(fixedAlpha,'Position',[.02 .06 .30 .23]);
+    set(fixedLabel,'Position',[.02 .31 .29 .18]);
+    set([branchLabel,fixedBeta,fillLabel,angleFill],'Visible','on');
+ end
  if ~hasData||m==11
     disableFixed(fixedAlpha); disableFixed(fixedBeta); return;
  end
  D=result.directions(1:result.completedPairs,:);
  if mode==1
     names=cell(size(D,1),1);
-    for k=1:size(D,1), names{k}=sprintf('[%+.4f %+.4f %+.4f]',D(k,:)); end
+    for k=1:size(D,1), names{k}=tankInertiaDirectionLabel(D(k,:),result.attitudeAxes); end
     set(fixedAlpha,'Value',1,'String',names,'UserData',1:size(D,1));
     set(fixedAlpha,'Value',selectedPair,'Enable',onOff(~running));
     disableFixed(fixedBeta); return;
@@ -170,7 +183,7 @@ function syncFixedAngles(mode,m,hasData)
  names=arrayfun(@(b)sprintf('%+d',b),branches,'UniformOutput',false);
  set(fixedBeta,'Value',1,'String',names,'UserData',branches);
  set(fixedBeta,'Value',find(branches==branch,1),'Enable',onOff(~running));
- if spec(3)==0, disableFixed(fixedAlpha); return; end
+ if spec(3)==0, set(fixedLabel,'String','Direction slice'); disableFixed(fixedAlpha); return; end
  set(fixedLabel,'String',['Fixed ' labels{spec(3)}]);
  idx=find(branch*D(:,spec(4))>=-1e-12);
  vals=unique(round(D(idx,spec(3))*1e12)/1e12);
@@ -274,7 +287,7 @@ function evaluateAngles(~,~)
  clearPlot(); set(tableView,'Data',cell(0,0),'ColumnName',{});
  title(plotAx,'Calculating plot grid...');
  set([viewMode,detail,exportButton,angleRun,angleFill,angleMetric,runButton,matButton,csvButton,fixedAlpha,fixedBeta,levels,metric,axesMode],'Enable','off');
- set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
+ set(rangeMode,'Enable','off'); set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
  cleanup=onCleanup(@finishAngles); %#ok<NASGU>
  timer=tic; last=-Inf;
  try
@@ -300,11 +313,28 @@ function finishAngles()
  running=false;
  if ~ishandle(page), return; end
  set([runButton,matButton,csvButton,levels,metric],'Enable','on');
- set(ranges,'ColumnEditable',true(1,3)); set(stopButton,'Enable','off');
+ set(rangeMode,'Enable','on'); set(ranges,'ColumnEditable',true(1,3)); set(stopButton,'Enable','off');
  updatePlotControls(); showStatus(); onChanged();
 end
+function storeRanges()
+ if rangeKind==1, cosineRanges=get(ranges,'Data'); else, angleRanges=get(ranges,'Data'); end
+end
+function renderRanges()
+ set(rangeMode,'Value',rangeKind,'Enable',onOff(~running));
+ if rangeKind==1
+    set(ranges,'Data',cosineRanges,'RowName',{'Ix','Iy','Iz'});
+    set(rangeHint,'String','Unit sphere: Ix^2+Iy^2+Iz^2=1');
+ else
+    set(ranges,'Data',angleRanges,'RowName',{'Roll','Pitch','Yaw'});
+    set(rangeHint,'String',{'Degrees (roll / pitch / yaw)','Vertical yaw: no effect on I'});
+ end
+end
+function rangeModeChanged(~,~)
+ if running, set(rangeMode,'Value',rangeKind); return; end
+ storeRanges(); rangeKind=get(rangeMode,'Value'); renderRanges(); onChanged();
+end
 function settingsChanged(~,~)
- onChanged();
+ storeRanges(); onChanged();
 end
 function tf=isRunning()
  tf=running;
@@ -312,7 +342,8 @@ end
 function state=captureState()
  if running, error('Stop calibration before saving the project.'); end
  code=get(metric,'Value'); if code==14, code=15; end
- state=struct('ranges',get(ranges,'Data'),'levelsText',get(levels,'String'), ...
+ storeRanges();
+ state=struct('ranges',cosineRanges,'angleRanges',angleRanges,'rangeMode',rangeKind,'levelsText',get(levels,'String'), ...
     'metric',code,'pair',selectedPair,'result',result,'stale',stale, ...
     'plotAxes',get(axesMode,'Value'),'calibratedRanges',calibrationRanges,'plotBranch',branch,'fixedFillText',get(angleFill,'String'),'plotComponent',preferredComponent);
 end
@@ -324,7 +355,11 @@ function restoreState(state)
  coverage=[]; plotGrid=[]; influence=[]; inverseModel=[]; calibrationRanges=[];
  if isfield(state,'calibratedRanges'), calibrationRanges=state.calibratedRanges; end
  stale=state.stale; stopped=false; clearSelection();
- if size(state.ranges,1)==3, set(ranges,'Data',state.ranges); else, set(ranges,'Data',defaultRanges); end
+ cosineRanges=defaultRanges; angleRanges=defaultAngleRanges; rangeKind=1;
+ if size(state.ranges,1)==3, cosineRanges=state.ranges; end
+ if isfield(state,'angleRanges'), angleRanges=state.angleRanges; end
+ if isfield(state,'rangeMode'), rangeKind=state.rangeMode; end
+ renderRanges();
  set(levels,'String',state.levelsText); branch=-1;
  if isfield(state,'plotBranch'), branch=state.plotBranch; end
  code=state.metric; set(axesMode,'Value',1);
@@ -438,7 +473,14 @@ end
 function run(~,~)
  if running, return; end
  try
-    D=tankInertiaGrid(get(ranges,'Data'));
+    storeRanges();
+    if rangeKind==1, D=tankInertiaGrid(cosineRanges); bounds=cosineRanges;
+    else
+        D=tankInertiaAngleGrid(angleRanges,getAxes());
+        % Export bounds are the bounding box of the generated unit samples,
+        % not independent angular step sizes interpreted as cosines.
+        bounds=[min(D,[],1).',max(D,[],1).',ones(3,1)];
+    end
     count=str2double(get(levels,'String'));
     [mesh,xyz,ids]=getSnapshot();
     % Validate before replacing a previous result.
@@ -453,9 +495,9 @@ function run(~,~)
  catch err
     errordlg(err.message,'Calibration settings'); return;
  end
- running=true; stopped=false; stale=false; result=[]; coverage=[]; plotGrid=[]; influence=[]; inverseModel=[]; calibrationRanges=get(ranges,'Data'); clearSelection();
+ running=true; stopped=false; stale=false; result=[]; coverage=[]; plotGrid=[]; influence=[]; inverseModel=[]; calibrationRanges=bounds; clearSelection();
  set([viewMode,detail,exportButton,runButton,matButton,csvButton,fixedAlpha,fixedBeta,levels,angleRun,angleFill,angleMetric,metric,axesMode],'Enable','off');
- set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
+ set(rangeMode,'Enable','off'); set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
  selectedPair=1; syncFixedAngles(1,1,false); set(tableView,'Data',cell(0,0));
  clearPlot();
  cleanup=onCleanup(@finish); %#ok<NASGU>
@@ -498,7 +540,7 @@ end
 function finish()
  running=false;
  if ~ishandle(page), return; end
- set([runButton,levels,metric],'Enable','on'); set(ranges,'ColumnEditable',true(1,3));
+ set([runButton,levels,metric],'Enable','on'); set(rangeMode,'Enable','on'); set(ranges,'ColumnEditable',true(1,3));
  set(stopButton,'Enable','off');
  if ~isempty(result)&&result.completedPairs>0
     set([matButton,csvButton],'Enable','on');
@@ -617,7 +659,7 @@ function showInfluence(m)
     % Cache one common-volume evaluation for all sensors and directions.
     running=true; stopped=false;
     set([viewMode,detail,exportButton,runButton,matButton,csvButton,fixedAlpha,fixedBeta,angleRun,angleFill,angleMetric,axesMode,levels],'Enable','off');
-    set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
+    set(rangeMode,'Enable','off'); set(ranges,'ColumnEditable',false(1,3)); set(stopButton,'Enable','on');
     cleanup=onCleanup(@finishAngles);
     timer=tic; last=-Inf;
     try

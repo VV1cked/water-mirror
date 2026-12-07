@@ -6,7 +6,9 @@ validateattributes(target,{'numeric'},{'real','finite','scalar','>=',0,'<=',C});
 lo=min(mesh.Q*n)+mesh.anchor*n; hi=max(mesh.Q*n)+mesh.anchor*n;
 sol=struct('h',NaN,'area',0,'centroid',nan(3,1),'volume',target, ...
     'history',zeros(0,6),'steps',0,'calls',0,'seconds',0,'converged',true,'tolerance',0);
-if target==0||target==C, return; end
+% A limiting plane is well-defined even though no physical free surface exists.
+if target==0, sol.h=lo; return; end
+if target==C, sol.h=hi; return; end
 % Scale residual tolerance to smaller phase, with FP floor.
 tol=max(64*eps(C),1e-9*min(target,C-target)); sol.tolerance=tol;
 h=lo+(hi-lo)*(target/C); hist=zeros(100,6); timer=tic;

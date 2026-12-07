@@ -34,6 +34,11 @@ validateattributes(c.ranges,{'numeric'},{'real','2d','ncols',3});
 if ~any(size(c.ranges,1)==[2 3])||any(isinf(c.ranges(:)))||~ischar(c.levelsText)||size(c.levelsText,1)>1
     error('Invalid calibration settings.');
 end
+if isfield(c,'rangeMode'), checkInteger(c.rangeMode,1,2); end
+if isfield(c,'angleRanges')
+    validateattributes(c.angleRanges,{'numeric'},{'real','size',[3 3]});
+    if any(isinf(c.angleRanges(:))), error('Invalid angle ranges.'); end
+end
 checkInteger(c.metric,1,20); checkInteger(c.stale,0,1);
 if isfield(c,'calibratedRanges')&&~isempty(c.calibratedRanges)
     validateattributes(c.calibratedRanges,{'numeric'},{'real','finite','size',[3 3]});

@@ -18,6 +18,18 @@ table=findall(page,'Tag','CalibrationResults'); metric=findall(page,'Tag','Calib
 series=findall(page,'Tag','CalibrationComponent'); fill=findall(page,'Tag','CalibrationFixedFill');
 branch=findall(page,'Tag','CalibrationDirectionBranch'); fixed=findall(page,'Tag','CalibrationFixedDirection');
 assert(numel(get(modes,'String'))==10);
+labels=get(fixed,'String');
+assert(~isempty(strfind(labels{pair},'R'))&&~isempty(strfind(labels{pair},'('))); %#ok<STREMP>
+rangeMode=findall(page,'Tag','CalibrationRangeMode');
+rangeTable=findall(page,'Tag','CalibrationDirectionRanges');
+set(rangeMode,'Value',2); cb=get(rangeMode,'Callback'); cb(rangeMode,[]);
+ar=[-15 15 15;-10 10 10;0 90 30];
+set(rangeTable,'Data',ar);
+saved=io.capture(); assert(saved.rangeMode==2&&isequal(saved.angleRanges,ar)&&isequal(saved.ranges,ranges));
+set(rangeMode,'Value',1); cb(rangeMode,[]);
+assert(isequal(get(rangeTable,'Data'),ranges));
+io.restore(saved); assert(get(rangeMode,'Value')==2&&isequal(get(rangeTable,'Data'),ar));
+set(rangeMode,'Value',1); cb(rangeMode,[]);
 for k=1:10
  set(modes,'Value',k); cb=get(modes,'Callback'); cb(modes,[]);
  assert(~io.isRunning()&&~isempty(get(table,'Data')));
@@ -62,6 +74,17 @@ set(metric,'Value',17); cb=get(metric,'Callback'); cb(metric,[]);
 f=io.workspace('Full domain','Function','Exact'); bounds=f(50,0,0,-1);
 assert(max(abs(bounds-.5))<1e-8);
 T=io.workspace('Full domain','Table','Exact'); assert(isstruct(T)||istable(T));
+% Run a new calibration from the angular table, not a cosine box.
+set(metric,'Value',1); cb=get(metric,'Callback'); cb(metric,[]);
+set(modes,'Value',1); cb=get(modes,'Callback'); cb(modes,[]);
+set(rangeMode,'Value',2); cb=get(rangeMode,'Callback'); cb(rangeMode,[]);
+ar=[-15 15 15;-10 10 10;0 90 30];
+set(rangeTable,'Data',ar);
+runButton=findall(page,'Tag','CalibrationRun'); cb=get(runButton,'Callback'); cb(runButton,[]);
+state=io.capture(); expected=tankInertiaAngleGrid(ar,axes);
+assert(state.rangeMode==2&&isequal(state.angleRanges,ar));
+assert(state.result.completedPairs==size(expected,1)&&state.result.completedPairs==9);
+assert(max(abs(state.result.directions(:)-expected(:)))<1e-12);
 disp('Direction calibration plot panel smoke test passed.');
 function [m,x,i]=snapshot
  m=mesh; x=xyz; i=ids;

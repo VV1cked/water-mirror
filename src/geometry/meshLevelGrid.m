@@ -1,7 +1,8 @@
 function [heights,cancelled]=meshLevelGrid(mesh,n,targets,sampleH,sampleV,keepGoing)
 % Safeguarded Newton for a common volume grid, using exact batched integrals.
 % Calibration samples seed brackets only; no interpolated response is used.
-% Empty/full targets and nonregular or unconverged roots return NaN heights.
+% Empty/full targets return limiting plane offsets (no physical mirror).
+% Nonregular or unconverged interior roots return NaN heights.
 if nargin<6, keepGoing=@()true; end
 n=n(:); targets=targets(:); sampleH=sampleH(:); sampleV=sampleV(:);
 count=numel(targets); C=mesh.capacity; cancelled=false;
@@ -26,6 +27,7 @@ for j=1:count
     end
 end
 heights=nan(count,1);
+heights(targets==0)=min(projection); heights(targets==C)=max(projection);
 tol=max(64*eps(C),1e-9*min(targets,C-targets));
 active=find(targets>0 & targets<C);
 for iteration=1:100

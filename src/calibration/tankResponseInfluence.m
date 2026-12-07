@@ -16,9 +16,9 @@ for k=1:N
         if ~progress((k-1)*numel(V)+j-1,N*numel(V)), q.cancelled=true; return; end
         target=V(j); exact=find(c.volume==target);
         try
-        if numel(exact)==1, wet=c.wetLength(exact,:);
-        elseif target==0, wet=zeros(size(L));
+        if target==0, wet=zeros(size(L));
         elseif target==mesh.capacity, wet=L;
+        elseif numel(exact)==1, wet=c.wetLength(exact,:);
         else
             if isempty(solvedWet)
                 [heights,cancelled]=meshLevelGrid(mesh,c.n,V,c.h,c.volume, ...

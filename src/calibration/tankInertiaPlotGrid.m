@@ -46,13 +46,13 @@ for j=1:count
         % Reuse a unique exactly matching sample, especially sensor events.
         % A repeated-volume plateau is not a unique plane.
         exact=find(c.volume==target);
-        if numel(exact)==1
-            q=exact(1); h=c.h(q); area=c.area(q); G=c.massCenter(q,:);
-            wet=c.wetLength(q,:); frac=c.wetFraction(q,:);
-            KL=c.sensitivityLeft(q,:); KR=c.sensitivityRight(q,:);
-        elseif target==0||target==mesh.capacity
+        if target==0||target==mesh.capacity
             if target==0, q=1; else, q=numel(c.volume); end
             h=c.h(q); area=0; G=c.massCenter(q,:);
+            wet=c.wetLength(q,:); frac=c.wetFraction(q,:);
+            KL=c.sensitivityLeft(q,:); KR=c.sensitivityRight(q,:);
+        elseif numel(exact)==1
+            q=exact(1); h=c.h(q); area=c.area(q); G=c.massCenter(q,:);
             wet=c.wetLength(q,:); frac=c.wetFraction(q,:);
             KL=c.sensitivityLeft(q,:); KR=c.sensitivityRight(q,:);
         else

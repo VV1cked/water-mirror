@@ -5,7 +5,17 @@ assert(all(abs(sum(D.^2,2)-1)<1e-12));
 assert(size(unique(round(D*1e13),'rows'),1)==size(D,1));
 assert(all(ismember([eye(3);-eye(3)],D,'rows')));
 failed=false; try, tankInertiaDirections([0 0 0]); catch, failed=true; end; assert(failed);
-B=tankAttitudeFrame([-2;3]);
+% Euler input is a parameterization of the same unit directions.
+ar=[-30 30 30;-20 20 20;0 360 15];
+A=tankInertiaAngleGrid(ar,[1;2]); assert(size(A,1)==9);
+ar(3,:)=[-90 -10 17];
+assert(isequal(A,tankInertiaAngleGrid(ar,[1;2]))); % yaw invariance
+assert(isequal(tankInertiaAngleGrid([0 360 360;0 0 1;0 360 1]),[0 0 -1]));
+C=tankInertiaAngleGrid([0 0 1;90 90 1;0 90 15],[-2;3]);
+B=tankAttitudeFrame([-2;3]); assert(norm(C-B(:,1).')<1e-12);
+name=tankInertiaDirectionLabel([0 0 -1],[1;2]);
+assert(~isempty(strfind(name,'R+0.00 P+0.00 Y0'))&&~isempty(strfind(name,'-1.0000'))); %#ok<STREMP>
+
 for j=1:size(D,1)
     angles=tankInertiaAngles(D(j,:),[-2;3]);
     n=tankAttitudeNormal(tankAttitudeRadians(angles),B);
@@ -51,5 +61,34 @@ p=struct('format','water-mirror-project','version',1,'vertices',mesh.P,'faces',m
 p=validateTankProject(p);
 assert(~p.calibration.stale&&isequal(p.calibration.result.attitudeAxes,p.attitudeAxes));
 assert(isequal(p.calibration.result.directions,cal.directions));
+% Empty/full limit offsets, exact zero readout, and no fabricated centroid.
+for j=1:cal.completedPairs
+ c=cal.curves(j); n=c.n; proj=mesh.Q*n+mesh.anchor*n;
+ empty=meshLevel(mesh,n,0); full=meshLevel(mesh,n,mesh.capacity);
+ assert(empty.h==min(proj)&&full.h==max(proj)&&empty.area==0&&full.area==0);
+ assert(empty.calls==0&&empty.converged&&all(isnan(empty.centroid)));
+ h=meshLevelGrid(mesh,n,[0;mesh.capacity],c.h,c.volume);
+ assert(isequal(h,[empty.h;full.h]));
+ assert(all(all(c.wetFraction(c.volume==0,:)==0)));
+ assert(all(all(c.wetLength(c.volume==0,:)==0)));
+ assert(all(c.area(c.volume==0)==0)&&all(all(isnan(c.massCenter(c.volume==0,:)))));
+ assert(all(all(~isnan(c.sensitivity(c.volume==0,:)))));
+end
+for mode=[2 3 4 8 9 10]
+ q=tankInertiaPlotGrid(cal,mode,pair,0,-1);
+ assert(all(q.valid(:))&&all(q.wetFraction(:)==0)&&all(q.wetLength(:)==0));
+ assert(all(q.area==0)&&all(isfinite(q.h)));
+ assert(all(~isnan(q.sensitivity(:))));
+end
+for method={'Exact','Nearest','Linear','PCHIP'}
+ opt=struct('method',method{1});
+ fn=tankWorkspaceCharacteristic(cal,1,0,'Full domain','Function',opt);
+ assert(all(fn(0,0,0,-1)==0)&&all(fn(mesh.capacity,0,0,-1)==100));
+ fn=tankWorkspaceCharacteristic(cal,3,0,'Full domain','Function',opt);
+ assert(isfinite(fn(0,0,0,-1)));
+end
+p.calibration.rangeMode=2; p.calibration.angleRanges=ar;
+p=validateTankProject(p);
+assert(p.calibration.rangeMode==2&&isequal(p.calibration.angleRanges,ar));
 disp('Inertia direction calibration tests passed.');
 end
